@@ -86,7 +86,7 @@
       </div>
       <div id="tab-inventory" style="display:none;">
         <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option></select></div>
-        <div style="overflow:auto;"><table><thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>بيع</th></tr></thead><tbody id="invBody"></tbody></table></div>
+        <div style="overflow:auto;"><table><thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>إجراءات</th></tr></thead><tbody id="invBody"></tbody></table></div>
       </div>
       <div id="tab-sales" style="display:none;">
         <div class="meta-row"><span>آخر 50 عملية بيع</span><span>إجمالي القطع المعروضة: <strong id="salesTotalQty" style="color:var(--text);">0</strong></span></div>
@@ -166,7 +166,7 @@ function syncCategoryLists(){
 }
 async function loadInventory(){if(!sb)return;const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");if(error){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err");return}inventoryRows=data||[];syncCategoryLists();renderInventory();syncCashierOptions()}
 function stockClass(s){const n=Number(s||0);return n<=0?"stock-out":n<2?"stock-low":""}
-function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${busy||r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button></div></td></tr>`).join("")}
+function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${busy||r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="deleteItem('${r.id}')">حذف</button></div></td></tr>`).join("")}
 function syncCashierOptions(){
   const cat=saleCat.value;
   const filteredNames=[...new Set(inventoryRows.filter(r=>!cat||r.category===cat).map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));
@@ -215,6 +215,18 @@ window.sellItem=async(itemId,qty)=>{
     if(error){showMsg("فشل البيع: "+error.message,"err");return}
     showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);
     await Promise.all([loadInventory(),loadSales()]);
+  }finally{setBusy(false)}
+};
+window.deleteItem=async(itemId)=>{
+  if(!sb||!itemId||busy)return;
+  const item=inventoryRows.find(x=>x.id===itemId);if(!item)return;
+  if(!confirm(`تأكيد حذف "${item.name}" (${item.category} - ${item.size}) نهائياً من المخزون؟`))return;
+  setBusy(true);
+  try{
+    const{error}=await sb.from("inventory").delete().eq("id",item.id);
+    if(error){showMsg("فشل حذف الصنف: "+error.message,"err");return}
+    showMsg(`تم حذف ${item.name} (${item.size}) من المخزون`);
+    await loadInventory();
   }finally{setBusy(false)}
 };
 saleSubmitBtn.addEventListener("click",async()=>{
