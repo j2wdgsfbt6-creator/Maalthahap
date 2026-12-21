@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maalthahap POS</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #0f1115;
@@ -38,19 +37,4 @@
     .msg { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
     .msg.ok { display: block; background: rgba(22,163,74,.15); border: 1px solid var(--ok); }
     .msg.err { display: block; background: rgba(220,38,38,.15); border: 1px solid var(--err); }
-    .row-actions { display: flex; gap: 6px; }
-    .btn-sm { padding: 6px 10px; font-size: 12px; width: auto; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="bar">
-      <h1>ماء الذهب — POS</h1>
-      <span id="status" style="color:var(--muted);font-size:13px;">جاري الاتصال...</span>
-    </div>
-
-    <div id="msg" class="msg"></div>
-
-    <div class="card">
-      <div class="grid">
-        <input id="cfg
+    .row-actions { display
