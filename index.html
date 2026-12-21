@@ -5,36 +5,66 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maalthahap POS</title>
   <style>
-    :root {
-      --bg: #0f1115;
-      --card: #171a21;
-      --line: #2a2f3a;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --accent: #d4af37;
-      --ok: #16a34a;
-      --err: #dc2626;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-    h1 { margin: 0; font-size: 20px; color: var(--accent); }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-    input, select, button {
-      width: 100%; padding: 10px 12px; border-radius: 8px;
-      border: 1px solid var(--line); background: #101318; color: var(--text); font-size: 14px;
-    }
-    button { background: var(--accent); color: #111; font-weight: 700; border: none; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .tabs button { background: #222733; color: var(--text); width: auto; padding: 8px 14px; }
-    .tabs button.active { background: var(--accent); color: #111; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: right; }
-    th { color: var(--muted); }
-    .msg { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
-    .msg.ok { display: block; background: rgba(22,163,74,.15); border: 1px solid var(--ok); }
-    .msg.err { display: block; background: rgba(220,38,38,.15); border: 1px solid var(--err); }
-    .row-actions { display
+    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);padding:16px}
+    .wrap{max-width:980px;margin:0 auto}
+    .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+    h1{margin:0;font-size:20px;color:var(--accent)}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+    input,select,button{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#101318;color:var(--text);font-size:14px}
+    button{background:var(--accent);color:#111;font-weight:700;border:none;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .tabs{display:flex;gap:8px;margin-bottom:12px}
+    .tabs button{background:#222733;color:var(--text);width:auto;padding:8px 14px}
+    .tabs button.active{background:var(--accent);color:#111}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border-bottom:1px solid var(--line);padding:8px;text-align:right}
+    th{color:var(--muted)}
+    .msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;display:none}
+    .msg.ok{display:block;background:rgba(22,163,74,.15);border:1px solid var(--ok)}
+    .msg.err{display:block;background:rgba(220,38,38,.15);border:1px solid var(--err)}
+    .row-actions{display:flex;gap:6px}.btn-sm{padding:6px 10px;font-size:12px;width:auto}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar"><h1>ماء الذهب — POS</h1><span id="status" style="color:var(--muted);font-size:13px;">جاري الاتصال...</span></div>
+    <div id="msg" class="msg"></div>
+    <div class="card"><div class="grid">
+      <input id="cfgUrl" placeholder="Supabase Project URL" />
+      <input id="cfgKey" placeholder="Publishable key" />
+      <input id="cfgDevice" placeholder="اسم الجهاز" value="جهاز 1" />
+      <button id="saveCfgBtn" type="button">حفظ الربط وتحديث</button>
+    </div></div>
+    <div class="card">
+      <div class="tabs"><button class="active" data-tab="inventory" type="button">المخزون</button><button data-tab="sales" type="button">سجل المبيعات</button></div>
+      <div id="tab-inventory">
+        <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option><option value="الجاهز">الجاهز</option><option value="الأورجينال">الأورجينال</option></select></div>
+        <div style="overflow:auto;"><table><thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>بيع</th></tr></thead><tbody id="invBody"></tbody></table></div>
+      </div>
+      <div id="tab-sales" style="display:none;overflow:auto;"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الكمية</th><th>الجهاز</th></tr></thead><tbody id="salesBody"></tbody></table></div>
+    </div>
+  </div>
+</body>
+<script>
+const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
+const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
+let sb=null,inventoryRows=[],currentCat="",searchTerm="";
+const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=()=>res(true);s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
+async function ensureSdk(){if(window.supabase?.createClient)return true;for(const u of["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","https://unpkg.com/@supabase/supabase-js@2"]){try{await loadScript(u);if(window.supabase?.createClient)return true}catch(_){}}return false}
+function loadConfig(){cfgUrl.value=localStorage.getItem("mh_url")||DEFAULT_URL;cfgKey.value=localStorage.getItem("mh_key")||DEFAULT_KEY;cfgDevice.value=localStorage.getItem("mh_device")||"جهاز 1"}
+async function initClient(){const url=cfgUrl.value.trim(),key=cfgKey.value.trim();if(!url||!key){statusEl.textContent="أدخل رابط ومفتاح Supabase";return false}if(!await ensureSdk()){statusEl.textContent="فشل تحميل مكتبة الاتصال";showMsg("تعذر تحميل مكتبة Supabase. جرّب Wi-Fi أو اقفل VPN.","err");return false}sb=window.supabase.createClient(url,key);statusEl.textContent="متصل";return true}
+async function loadInventory(){if(!sb)return;const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");if(error){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err");return}inventoryRows=data||[];renderInventory()}
+function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button></div></td></tr>`).join("")}
+async function loadSales(){if(!sb)return;const{data,error}=await sb.from("sales").select("created_at,item_name,category,size,qty,device_name").order("created_at",{ascending:false}).limit(50);if(error){showMsg("خطأ المبيعات: "+error.message,"err");return}document.getElementById("salesBody").innerHTML=(data||[]).map(s=>`<tr><td>${new Date(s.created_at).toLocaleString("ar-EG")}</td><td>${s.item_name}</td><td>${s.category}</td><td>${s.size}</td><td>${s.qty}</td><td>${s.device_name}</td></tr>`).join("")}
+window.sellItem=async(itemId,qty)=>{const item=inventoryRows.find(x=>x.id===itemId);if(!item||!sb)return;const{error}=await sb.rpc("record_sale",{p_item_id:item.id,p_item_name:item.name,p_category:item.category,p_size:item.size,p_qty:qty,p_device_name:cfgDevice.value.trim()||"جهاز 1"});if(error){showMsg("فشل البيع: "+error.message,"err");return}showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);await Promise.all([loadInventory(),loadSales()])};
+document.getElementById("saveCfgBtn").addEventListener("click",async()=>{localStorage.setItem("mh_url",cfgUrl.value.trim());localStorage.setItem("mh_key",cfgKey.value.trim());localStorage.setItem("mh_device",cfgDevice.value.trim()||"جهاز 1");if(await initClient()){await Promise.all([loadInventory(),loadSales()]);showMsg("تم حفظ الربط وتحديث البيانات")}});
+document.getElementById("searchInput").addEventListener("input",e=>{searchTerm=e.target.value.trim();renderInventory()});
+document.getElementById("catFilter").addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
+document.querySelectorAll(".tabs button").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));btn.classList.add("active");const t=btn.dataset.tab;document.getElementById("tab-inventory").style.display=t==="inventory"?"block":"none";document.getElementById("tab-sales").style.display=t==="sales"?"block":"none";if(t==="sales")loadSales()}));
+loadConfig();(async()=>{if(await initClient())await Promise.all([loadInventory(),loadSales()])})();
+</script>
+</html>
