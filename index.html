@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maalthahap POS</title>
   <style>
-    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626}
+    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626;--warn:#f59e0b}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
     body{margin:0;background:var(--bg);color:var(--text);padding:16px}
     .wrap{max-width:980px;margin:0 auto}
@@ -26,8 +26,11 @@
     .msg.ok{display:block;background:rgba(22,163,74,.15);border:1px solid var(--ok)}
     .msg.err{display:block;background:rgba(220,38,38,.15);border:1px solid var(--err)}
     .row-actions{display:flex;gap:6px}.btn-sm{padding:6px 10px;font-size:12px;width:auto}
+    .btn-del{background:#7f1d1d;color:#fecaca}
     .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#222733}
     .pill.ok{color:#4ade80;border:1px solid var(--ok)}.pill.err{color:#f87171;border:1px solid var(--err)}
+    .stock-low{color:#fbbf24;font-weight:700}.stock-out{color:#f87171;font-weight:700}
+    .meta-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:13px;color:var(--muted)}
   </style>
 </head>
 <body>
@@ -40,7 +43,7 @@
       <input id="cfgDevice" placeholder="اسم الجهاز" value="جهاز 1" />
       <button id="saveCfgBtn" type="button">حفظ الربط وتحديث</button>
     </div></div>
-    <div class="card">
+        <div class="card">
       <div class="tabs">
         <button class="active" data-tab="cashier" type="button">كاشير / بيع</button>
         <button data-tab="stockin" type="button">إدخال مخزون</button>
@@ -77,22 +80,27 @@
         <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option><option value="الجاهز">الجاهز</option><option value="الأورجينال">الأورجينال</option></select></div>
         <div style="overflow:auto;"><table><thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>بيع</th></tr></thead><tbody id="invBody"></tbody></table></div>
       </div>
-      <div id="tab-sales" style="display:none;overflow:auto;"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الكمية</th><th>الجهاز</th></tr></thead><tbody id="salesBody"></tbody></table></div>
+      <div id="tab-sales" style="display:none;">
+        <div class="meta-row"><span>آخر 50 عملية بيع</span><span>إجمالي القطع المعروضة: <strong id="salesTotalQty" style="color:var(--text);">0</strong></span></div>
+        <div style="overflow:auto;"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الكمية</th><th>الجهاز</th><th>إلغاء</th></tr></thead><tbody id="salesBody"></tbody></table></div>
+      </div>
     </div>
   </div>
 </body>
 <script>
 const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
 const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
-const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleSize=document.getElementById("saleQty"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn");
-let sb=null,inventoryRows=[],currentCat="",searchTerm="";
+const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),saveCfgBtn=document.getElementById("saveCfgBtn");
+let sb=null,inventoryRows=[],currentCat="",searchTerm="",busy=false;
 const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=()=>res(true);s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
 async function ensureSdk(){if(window.supabase?.createClient)return true;for(const u of["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","https://unpkg.com/@supabase/supabase-js@2"]){try{await loadScript(u);if(window.supabase?.createClient)return true}catch(_){}}return false}
 function loadConfig(){cfgUrl.value=localStorage.getItem("mh_url")||DEFAULT_URL;cfgKey.value=localStorage.getItem("mh_key")||DEFAULT_KEY;cfgDevice.value=localStorage.getItem("mh_device")||"جهاز 1"}
 async function initClient(){const url=cfgUrl.value.trim(),key=cfgKey.value.trim();if(!url||!key){statusEl.textContent="أدخل رابط ومفتاح Supabase";return false}if(!await ensureSdk()){statusEl.textContent="فشل تحميل مكتبة الاتصال";showMsg("تعذر تحميل مكتبة Supabase. جرّب Wi-Fi أو اقفل VPN.","err");return false}sb=window.supabase.createClient(url,key);statusEl.textContent="متصل";return true}
+function setBusy(state){busy=state;stockInBtn.disabled=state;saveCfgBtn.disabled=state;if(state)saleSubmitBtn.disabled=true;else updateCashierAvailability();document.querySelectorAll(".btn-del, .btn-sm").forEach(b=>{if(state)b.disabled=true})}
 async function loadInventory(){if(!sb)return;const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");if(error){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err");return}inventoryRows=data||[];renderInventory();syncCashierOptions()}
-function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button></div></td></tr>`).join("")}
+function stockClass(s){const n=Number(s||0);return n<=0?"stock-out":n<2?"stock-low":""}
+function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${busy||r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button></div></td></tr>`).join("")}
 function syncCashierOptions(){
   const names=[...new Set(inventoryRows.map(r=>r.name).filter(Boolean))].sort();
   document.getElementById("itemNamesList").innerHTML=names.map(n=>`<option value="${n}">`).join("");
@@ -119,38 +127,73 @@ function updateCashierAvailability(){
   const ok=!!row&&stock>=qty;
   saleAvailEl.textContent=ok?"متاح":"غير متاح";
   saleAvailEl.className="pill "+(ok?"ok":"err");
-  saleSubmitBtn.disabled=!ok;
+  saleSubmitBtn.disabled=busy||!ok;
 }
-async function loadSales(){if(!sb)return;const{data,error}=await sb.from("sales").select("created_at,item_name,category,size,qty,device_name").order("created_at",{ascending:false}).limit(50);if(error){showMsg("خطأ المبيعات: "+error.message,"err");return}document.getElementById("salesBody").innerHTML=(data||[]).map(s=>`<tr><td>${new Date(s.created_at).toLocaleString("ar-EG")}</td><td>${s.item_name}</td><td>${s.category}</td><td>${s.size}</td><td>${s.qty}</td><td>${s.device_name}</td></tr>`).join("")}
-window.sellItem=async(itemId,qty)=>{const item=inventoryRows.find(x=>x.id===itemId);if(!item||!sb)return;const{error}=await sb.rpc("record_sale",{p_item_id:item.id,p_item_name:item.name,p_category:item.category,p_size:item.size,p_qty:qty,p_device_name:cfgDevice.value.trim()||"جهاز 1"});if(error){showMsg("فشل البيع: "+error.message,"err");return}showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);await Promise.all([loadInventory(),loadSales()])};
+async function loadSales(){if(!sb)return;const{data,error}=await sb.from("sales").select("id,created_at,item_name,category,size,qty,device_name").order("created_at",{ascending:false}).limit(50);if(error){showMsg("خطأ المبيعات: "+error.message,"err");return}const rows=data||[];const totalQty=rows.reduce((sum,s)=>sum+Number(s.qty||0),0);document.getElementById("salesTotalQty").textContent=totalQty;document.getElementById("salesBody").innerHTML=rows.map(s=>`<tr><td>${new Date(s.created_at).toLocaleString("ar-EG")}</td><td>${s.item_name}</td><td>${s.category}</td><td>${s.size}</td><td>${s.qty}</td><td>${s.device_name}</td><td><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="cancelSale('${s.id}','${encodeURIComponent(s.item_name||"")}',${Number(s.qty||0)})">إلغاء</button></td></tr>`).join("")}
+window.cancelSale=async(saleId,encodedName,qty)=>{
+  if(!sb||!saleId||busy)return;
+  const name=decodeURIComponent(encodedName||"");
+  if(!confirm(`تأكيد إلغاء بيع ${qty} من ${name} وإرجاعها للمخزون؟`))return;
+  setBusy(true);
+  try{
+    const{error}=await sb.rpc("cancel_sale",{p_sale_id:saleId});
+    if(error){showMsg("فشل إلغاء البيعة: "+error.message,"err");return}
+    showMsg(`تم إلغاء البيعة وإرجاع ${qty} من ${name} للمخزون`);
+    await Promise.all([loadInventory(),loadSales()]);
+  }finally{setBusy(false)}
+};
+window.sellItem=async(itemId,qty)=>{
+  if(busy)return;
+  const item=inventoryRows.find(x=>x.id===itemId);if(!item||!sb)return;
+  setBusy(true);
+  try{
+    const{error}=await sb.rpc("record_sale",{p_item_id:item.id,p_item_name:item.name,p_category:item.category,p_size:item.size,p_qty:qty,p_device_name:cfgDevice.value.trim()||"جهاز 1"});
+    if(error){showMsg("فشل البيع: "+error.message,"err");return}
+    showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);
+    await Promise.all([loadInventory(),loadSales()]);
+  }finally{setBusy(false)}
+};
 saleSubmitBtn.addEventListener("click",async()=>{
+  if(busy)return;
   const cat=saleCat.value,name=saleItem.value,size=saleSizeSel.value,qty=Math.max(1,parseInt(saleQtyEl.value||"1",10));
   const row=inventoryRows.find(r=>(!cat||r.category===cat)&&r.name===name&&r.size===size);
   if(!row){showMsg("اختر صنفاً وحجماً صحيحاً","err");return}
   await window.sellItem(row.id,qty);
 });
-document.getElementById("stockInBtn").addEventListener("click",async()=>{
-  if(!sb)return;
+stockInBtn.addEventListener("click",async()=>{
+  if(!sb||busy)return;
   const category=document.getElementById("inCat").value,name=document.getElementById("inName").value.trim(),size=document.getElementById("inSize").value.trim(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
   if(!name||!size||!qty){showMsg("اكتب الصنف والحجم والكمية","err");return}
-  const existing=inventoryRows.find(r=>r.category===category&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
-  if(existing){
-    const patch={stock:Number(existing.stock||0)+qty};
-    if(priceVal!=="")patch.price=Number(priceVal);
-    const{error}=await sb.from("inventory").update(patch).eq("id",existing.id);
-    if(error){showMsg("فشل تحديث المخزون: "+error.message,"err");return}
-    showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${patch.stock}`);
-  }else{
-    const payload={name,category,size,stock:qty};
-    if(priceVal!=="")payload.price=Number(priceVal);
-    const{error}=await sb.from("inventory").insert(payload);
-    if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}
-    showMsg(`تم إضافة صنف جديد: ${name} (${size}) برصيد ${qty}`);
-  }
-  document.getElementById("inQty").value="1";
-  await loadInventory();
+  if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;
+  setBusy(true);
+  try{
+    const existing=inventoryRows.find(r=>r.category===category&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
+    if(existing){
+      const patch={stock:Number(existing.stock||0)+qty};
+      if(priceVal!=="")patch.price=Number(priceVal);
+      const{error}=await sb.from("inventory").update(patch).eq("id",existing.id);
+      if(error){showMsg("فشل تحديث المخزون: "+error.message,"err");return}
+      showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${patch.stock}`);
+    }else{
+      const payload={name,category,size,stock:qty};
+      if(priceVal!=="")payload.price=Number(priceVal);
+      const{error}=await sb.from("inventory").insert(payload);
+      if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}
+      showMsg(`تم إضافة صنف جديد: ${name} (${size}) برصيد ${qty}`);
+    }
+    document.getElementById("inName").value="";
+    document.getElementById("inSize").value="";
+    document.getElementById("inQty").value="1";
+    document.getElementById("inPrice").value="";
+    await loadInventory();
+  }finally{setBusy(false)}
 });
-document.getElementById("saveCfgBtn").addEventListener("click",async()=>{localStorage.setItem("mh_url",cfgUrl.value.trim());localStorage.setItem("mh_key",cfgKey.value.trim());localStorage.setItem("mh_device",cfgDevice.value.trim()||"جهاز 1");if(await initClient()){await Promise.all([loadInventory(),loadSales()]);showMsg("تم حفظ الربط وتحديث البيانات")}});
+saveCfgBtn.addEventListener("click",async()=>{
+  if(busy)return;
+  localStorage.setItem("mh_url",cfgUrl.value.trim());localStorage.setItem("mh_key",cfgKey.value.trim());localStorage.setItem("mh_device",cfgDevice.value.trim()||"جهاز 1");
+  setBusy(true);
+  try{if(await initClient()){await Promise.all([loadInventory(),loadSales()]);showMsg("تم حفظ الربط وتحديث البيانات")}}finally{setBusy(false)}
+});
 saleCat.addEventListener("change",syncCashierOptions);
 saleItem.addEventListener("change",syncCashierSizes);
 saleSizeSel.addEventListener("change",updateCashierAvailability);
