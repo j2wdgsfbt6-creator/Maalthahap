@@ -15,6 +15,7 @@
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
     input,select,button{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#101318;color:var(--text);font-size:14px}
     button{background:var(--accent);color:#111;font-weight:700;border:none;cursor:pointer}
+    button.btn-sub{background:#374151;color:#f9fafb}
     button:disabled{opacity:.5;cursor:not-allowed}
     .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
     .tabs button{background:#222733;color:var(--text);width:auto;padding:8px 14px}
@@ -47,7 +48,7 @@
         <div class="card">
       <div class="tabs">
         <button class="active" data-tab="cashier" type="button">كاشير / بيع</button>
-        <button data-tab="stockin" type="button">إدخال مخزون</button>
+        <button data-tab="stockin" type="button">الوارد / تعديل كمية</button>
         <button data-tab="inventory" type="button">المخزون</button>
         <button data-tab="sales" type="button">سجل المبيعات</button>
       </div>
@@ -78,11 +79,12 @@
             <select id="inSizeSelect"></select>
             <input id="inSizeCustom" placeholder="اكتب حجم جديد (مثلاً 200ml)..." style="display:none;" />
           </div>
-          <input id="inQty" type="number" min="1" value="1" placeholder="الكمية المضافة" />
+          <input id="inQty" type="number" min="1" value="1" placeholder="الكمية" />
           <input id="inPrice" type="number" min="0" step="0.01" placeholder="السعر (اختياري)" />
-          <button id="stockInBtn" type="button">إضافة / توريد للمخزون</button>
+          <button id="stockInBtn" type="button">إضافة وارد (+)</button>
+          <button id="stockOutBtn" class="btn-sub" type="button">خصم كمية (-)</button>
         </div>
-        <div style="color:var(--muted);font-size:12px;">اختار فئة وصنف وحجم موجودين لتزويد رصيدهم، أو اختار <strong>+ فئة جديدة</strong> / <strong>+ صنف جديد</strong> / <strong>+ حجم جديد</strong> لإضافة سطر مستقل في المخزون.</div>
+        <div style="color:var(--muted);font-size:12px;">استخدم <strong>إضافة وارد (+)</strong> لتوريد كمية أو إضافة صنف/نوع جديد، و<strong>خصم كمية (-)</strong> لإنقاص كمية محددة من صنف موجود بدون تسجيل بيعة.</div>
       </div>
       <div id="tab-inventory" style="display:none;">
         <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option></select></div>
@@ -99,7 +101,7 @@
 const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
 const BASE_CATS=["الجاهز","الأورجينال"],BASE_SIZES=["50ml","100ml","75ml","spray","mist","Box(75+100)","Box(75+15)"],NEW_OPT="__NEW__";
 const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
-const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),saveCfgBtn=document.getElementById("saveCfgBtn"),catFilterEl=document.getElementById("catFilter");
+const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),stockOutBtn=document.getElementById("stockOutBtn"),saveCfgBtn=document.getElementById("saveCfgBtn"),catFilterEl=document.getElementById("catFilter");
 const inCatSelect=document.getElementById("inCatSelect"),inCatCustom=document.getElementById("inCatCustom"),inNameSelect=document.getElementById("inNameSelect"),inNameCustom=document.getElementById("inNameCustom"),inSizeSelect=document.getElementById("inSizeSelect"),inSizeCustom=document.getElementById("inSizeCustom");
 let sb=null,inventoryRows=[],currentCat="",searchTerm="",busy=false,activeTab="cashier",invSig="",salesSig="",isEditingCustom=false;
 const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
@@ -110,13 +112,11 @@ async function initClient(){const url=cfgUrl.value.trim(),key=cfgKey.value.trim(
 function setBusy(state){
   busy=state;
   stockInBtn.disabled=state;
+  stockOutBtn.disabled=state;
   saveCfgBtn.disabled=state;
   if(state)saleSubmitBtn.disabled=true;
   else updateCashierAvailability();
-  document.querySelectorAll(".btn-del, .btn-sm").forEach(b=>{
-    if(state){b.disabled=true}
-    else if(!b.dataset.lockStock){b.disabled=false}
-  });
+  document.querySelectorAll(".btn-del, .btn-sm").forEach(b=>{b.disabled=state});
 }
 function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
 function getStockInCategory(){return inCatSelect.value===NEW_OPT?inCatCustom.value.trim():inCatSelect.value.trim()}
@@ -196,7 +196,7 @@ function stockClass(s){const n=Number(s||0);return n<=0?"stock-out":n<2?"stock-l
 function renderInventory(){
   const q=searchTerm.toLowerCase();
   const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));
-  document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${busy||r.stock<=0?`disabled data-lock-stock="1"`:""} onclick="sellItem('${r.id}',1)">-1</button><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="cancelItem('${r.id}')">إلغاء</button><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="deleteItem('${r.id}')">حذف</button></div></td></tr>`).join("");
+  document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="deleteItem('${r.id}')">حذف</button></div></td></tr>`).join("");
 }
 function syncCashierOptions(){
   const cat=saleCat.value;
@@ -240,11 +240,11 @@ async function loadSales(silent=false,force=false){
   if(!sb||!saleId||busy)return;
   const name=decodeURIComponent(encodedName||"");
   if(!confirm(`تأكيد إلغاء بيع ${qty} من ${name} وإرجاعها للمخزون؟`))return;
-  const prevInv=inventoryRows.map(x=>({...x}));
+  const prevRows=inventoryRows.map(x=>({...x}));
   setBusy(true);
   try{
     const{error}=await sb.rpc("cancel_sale",{p_sale_id:saleId});
-    if(error){inventoryRows=prevInv;showMsg("فشل إلغاء البيعة: "+error.message,"err");return}
+    if(error){applyInventoryState(prevRows,true);showMsg("فشل إلغاء البيعة: "+error.message,"err");return}
     showMsg(`تم إلغاء البيعة وإرجاع ${qty} من ${name} للمخزون`);
     await Promise.all([loadInventory(true,true),loadSales(true,true)]);
   }finally{setBusy(false)}
@@ -279,35 +279,16 @@ window.sellItem=async(itemId,qty)=>{
   if(busy||!sb)return;
   const idx=inventoryRows.findIndex(x=>x.id===itemId);if(idx===-1)return;
   const item=inventoryRows[idx];
+  const prevRows=inventoryRows.map(x=>({...x}));
   const prevStock=Number(item.stock||0);
   const nextRows=inventoryRows.map((x,i)=>i===idx?{...x,stock:Math.max(0,prevStock-qty)}:x);
-  applyInventoryState(nextRows,true);
   setBusy(true);
+  applyInventoryState(nextRows,true);
   try{
     const{error}=await sb.rpc("record_sale",{p_item_id:item.id,p_item_name:item.name,p_category:item.category,p_size:item.size,p_qty:qty,p_device_name:cfgDevice.value.trim()||"جهاز 1"});
-    if(error){
-      applyInventoryState(inventoryRows.map((x,i)=>i===idx?{...x,stock:prevStock}:x),true);
-      showMsg("فشل البيع: "+error.message,"err");return;
-    }
+    if(error){applyInventoryState(prevRows,true);showMsg("فشل البيع: "+error.message,"err");return}
     showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);
     await Promise.all([loadInventory(true,true),loadSales(true,true)]);
-  }finally{setBusy(false)}
-};
-window.cancelItem=async(itemId)=>{
-  if(!sb||!itemId||busy)return;
-  const idx=inventoryRows.findIndex(x=>x.id===itemId);if(idx===-1)return;
-  const item=inventoryRows[idx];
-  const prevStock=Number(item.stock||0);
-  if(prevStock<=0){showMsg(`رصيد ${item.name} (${item.size}) بالفعل 0`,"err");return}
-  if(!confirm(`تأكيد إلغاء/تصفير رصيد "${item.name}" (${item.category} - ${item.size}) من ${prevStock} إلى 0؟`))return;
-  const nextRows=inventoryRows.map((x,i)=>i===idx?{...x,stock:0}:x);
-  applyInventoryState(nextRows,true);
-  setBusy(true);
-  try{
-    const{error}=await sb.from("inventory").update({stock:0}).eq("id",item.id);
-    if(error){applyInventoryState(inventoryRows.map((x,i)=>i===idx?{...x,stock:prevStock}:x),true);showMsg("فشل إلغاء رصيد الصنف: "+error.message,"err");return}
-    showMsg(`تم إلغاء/تصفير رصيد ${item.name} (${item.size}) إلى 0`);
-    await loadInventory(true,true);
   }finally{setBusy(false)}
 };
 window.deleteItem=async(itemId)=>{
@@ -318,7 +299,7 @@ window.deleteItem=async(itemId)=>{
   applyInventoryState(inventoryRows.filter(x=>x.id!==itemId),true);
   setBusy(true);
   try{
-    const{error}=await sb.from("inventory").delete().eq("id",item.id);
+    const{error}=await sb.from("inventory").delete().eq("id",itemId);
     if(error){applyInventoryState(prevRows,true);showMsg("فشل حذف الصنف: "+error.message,"err");return}
     showMsg(`تم حذف ${item.name} (${item.size}) من المخزون`);
     await loadInventory(true,true);
@@ -336,17 +317,23 @@ stockInBtn.addEventListener("click",async()=>{
   const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
   if(!category||!name||!size||!qty){showMsg("اختار أو اكتب الفئة والاسم والحجم والكمية","err");return}
   if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;
+  const prevRows=inventoryRows.map(x=>({...x}));
+  const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
   setBusy(true);
   try{
-    const existing=inventoryRows.find(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
-    if(existing){
-      const patch={stock:Number(existing.stock||0)+qty};
+    if(existingIdx!==-1){
+      const existing=inventoryRows[existingIdx];
+      const nextStock=Number(existing.stock||0)+qty;
+      const patch={stock:nextStock};
       if(priceVal!=="")patch.price=Number(priceVal);
+      applyInventoryState(inventoryRows.map((x,i)=>i===existingIdx?{...x,...patch}:x),true);
       const{error}=await sb.from("inventory").update(patch).eq("id",existing.id);
-      if(error){showMsg("فشل تحديث المخزون: "+error.message,"err");return}
-      showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${patch.stock}`);
+      if(error){applyInventoryState(prevRows,true);showMsg("فشل تحديث المخزون: "+error.message,"err");return}
+      showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`);
     }else{
-      const payload={name,category,size,stock:qty};
+      const slug=s=>String(s||"").trim().toLowerCase().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,"");
+      const newId=`${slug(category)||"cat"}-${slug(name)||"item"}-${slug(size)||"sz"}-${Date.now().toString(36)}`;
+      const payload={id:newId,name,category,size,stock:qty};
       if(priceVal!=="")payload.price=Number(priceVal);
       const{error}=await sb.from("inventory").insert(payload);
       if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}
@@ -354,6 +341,27 @@ stockInBtn.addEventListener("click",async()=>{
     }
     inCatCustom.value="";inNameCustom.value="";inSizeCustom.value="";refreshEditingFlag();
     document.getElementById("inQty").value="1";document.getElementById("inPrice").value="";
+    await loadInventory(true,true);
+  }finally{setBusy(false)}
+});
+stockOutBtn.addEventListener("click",async()=>{
+  if(!sb||busy)return;
+  const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10));
+  if(!category||!name||!size||!qty){showMsg("اختار الفئة والاسم والحجم والكمية المراد خصمها","err");return}
+  const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
+  if(existingIdx===-1){showMsg("الصنف المحدد غير موجود في المخزون","err");return}
+  const existing=inventoryRows[existingIdx];
+  const currentStock=Number(existing.stock||0);
+  if(qty>currentStock){showMsg(`الكمية المطلوب خصمها (${qty}) أكبر من الرصيد الحالي (${currentStock})`,"err");return}
+  if(!confirm(`تأكيد خصم ${qty} من "${existing.name}" (${existing.size})؟ الرصيد الجديد سيكون ${currentStock-qty}.`))return;
+  const prevRows=inventoryRows.map(x=>({...x}));
+  const nextStock=currentStock-qty;
+  setBusy(true);
+  applyInventoryState(inventoryRows.map((x,i)=>i===existingIdx?{...x,stock:nextStock}:x),true);
+  try{
+    const{error}=await sb.from("inventory").update({stock:nextStock}).eq("id",existing.id);
+    if(error){applyInventoryState(prevRows,true);showMsg("فشل خصم الكمية: "+error.message,"err");return}
+    showMsg(`تم خصم ${qty} من ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`);
     await loadInventory(true,true);
   }finally{setBusy(false)}
 });
