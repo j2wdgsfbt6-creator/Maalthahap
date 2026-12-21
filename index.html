@@ -123,7 +123,8 @@ logoutBtn.addEventListener("click",async()=>{
   if(!sb||busy)return;setBusy(true);
   try{await sb.auth.signOut();sessionUser=null;currentProfile=null;invSig="";salesSig="";renderAuthState();statusEl.textContent="غير مسجل";showMsg("تم تسجيل الخروج")}finally{setBusy(false)}
 });
-  function csvEscape(v){const s=String(v??"");return`"${s.replace(/"/g,'""')}"`}
+
+function csvEscape(v){const s=String(v??"");return`"${s.replace(/"/g,'""')}"`}
 function downloadCsv(filename,headers,rows){
   const lines=[headers.map(csvEscape).join(","),...rows.map(r=>r.map(csvEscape).join(","))];
   const blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8;"});
@@ -218,7 +219,8 @@ function syncCashierOptions(){const cat=saleCat.value,filteredNames=[...new Set(
 function syncCashierSizes(){const cat=saleCat.value,name=saleItem.value,sizes=[...new Set(inventoryRows.filter(r=>(!cat||r.category===cat)&&r.name===name).map(r=>r.size).filter(Boolean))],prevSize=saleSizeSel.value;saleSizeSel.innerHTML=sizes.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");if(sizes.includes(prevSize))saleSizeSel.value=prevSize;updateCashierAvailability()}
 function updateCashierAvailability(){const cat=saleCat.value,name=saleItem.value,size=saleSizeSel.value,qty=Math.max(1,parseInt(saleQtyEl.value||"1",10)),row=inventoryRows.find(r=>(!cat||r.category===cat)&&r.name===name&&r.size===size),stock=row?Number(row.stock||0):0;saleStockEl.textContent=stock;const ok=Boolean(currentProfile?.is_active)&&!!row&&stock>=qty;saleAvailEl.textContent=ok?"متاح":"غير متاح";saleAvailEl.className="pill "+(ok?"ok":"err");saleSubmitBtn.disabled=busy||!ok}
 function getSaleDatePayload(){const raw=saleDateInput?.value;if(isAdmin()&&raw){const d=new Date(raw);if(!Number.isNaN(d.getTime()))return d.toISOString()}return null}
-  async function loadSales(silent=false,force=false){
+
+async function loadSales(silent=false,force=false){
   if(!sb||!currentProfile?.is_active)return;
   const{data,error}=await sb.from("sales").select("id,created_at,item_name,category,size,qty,device_name,user_name").order("created_at",{ascending:false}).limit(50);
   if(error){if(!silent)showMsg("خطأ المبيعات: "+error.message,"err");return}
@@ -251,8 +253,7 @@ async function loadUsers(){
     </tr>`;
   }).join("");
 }
-
-window.updateUserRole=async(id,role)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({role}).eq("id",id);if(error){showMsg("فشل تغيير الدور: "+error.message,"err");return}showMsg("تم تحديث الدور");await loadUsers()}finally{setBusy(false)}};
+  window.updateUserRole=async(id,role)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({role}).eq("id",id);if(error){showMsg("فشل تغيير الدور: "+error.message,"err");return}showMsg("تم تحديث الدور");await loadUsers()}finally{setBusy(false)}};
 window.updateUserDelete=async(id,can_delete)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({can_delete}).eq("id",id);if(error){showMsg("فشل تحديث صلاحية الحذف: "+error.message,"err");return}showMsg("تم تحديث صلاحية الحذف");await loadUsers()}finally{setBusy(false)}};
 window.toggleUserActive=async(id,is_active)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({is_active}).eq("id",id);if(error){showMsg("فشل تحديث الحالة: "+error.message,"err");return}showMsg(is_active?"تم تفعيل الحساب":"تم إيقاف الحساب مؤقتاً");await loadUsers()}finally{setBusy(false)}};
 window.deleteUserProfile=async(id,email)=>{if(!sb||!isSuperAdmin()||busy)return;if(!confirm(`حذف ملف "${email}" من profiles؟`))return;setBusy(true);try{const{error}=await sb.from("profiles").delete().eq("id",id);if(error){showMsg("فشل حذف الحساب: "+error.message,"err");return}showMsg("تم حذف الحساب من profiles");await loadUsers()}finally{setBusy(false)}};
@@ -295,7 +296,7 @@ window.sellItem=async(itemId,qty,customDate=null)=>{
   }finally{setBusy(false)}
 };
 window.deleteItem=async(itemId)=>{if(!sb||!itemId||busy||!canDelete())return;const item=inventoryRows.find(x=>x.id===itemId);if(!item)return;if(!confirm(`تأكيد حذف "${item.name}" (${item.category} - ${item.size}) نهائياً من المخزون؟`))return;setBusy(true);try{const{error}=await sb.from("inventory").delete().eq("id",itemId);if(error){showMsg("فشل حذف الصنف: "+error.message,"err");return}showMsg(`تم حذف ${item.name} (${item.size}) من المخزون`);await loadInventory(true,true)}finally{setBusy(false)}};
-  <script>
+
 saleSubmitBtn.addEventListener("click",async()=>{if(busy)return;const cat=saleCat.value,name=saleItem.value,size=saleSizeSel.value,qty=Math.max(1,parseInt(saleQtyEl.value||"1",10)),row=inventoryRows.find(r=>(!cat||r.category===cat)&&r.name===name&&r.size===size);if(!row){showMsg("اختر صنفاً وحجماً صحيحاً","err");return}await window.sellItem(row.id,qty,getSaleDatePayload())});
 stockInBtn.addEventListener("click",async()=>{if(!sb||busy)return;const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();if(!category||!name||!size||!qty){showMsg("اختار أو اكتب الفئة والاسم والحجم والكمية","err");return}if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());setBusy(true);try{if(existingIdx!==-1){const existing=inventoryRows[existingIdx],nextStock=Number(existing.stock||0)+qty,patch={stock:nextStock};if(priceVal!=="")patch.price=Number(priceVal);const{error}=await sb.from("inventory").update(patch).eq("id",existing.id);if(error){showMsg("فشل تحديث المخزون: "+error.message,"err");return}showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`)}else{const slug=s=>String(s||"").trim().toLowerCase().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,""),newId=`${slug(category)||"cat"}-${slug(name)||"item"}-${slug(size)||"sz"}-${Date.now().toString(36)}`,payload={id:newId,name,category,size,stock:qty};if(priceVal!=="")payload.price=Number(priceVal);const{error}=await sb.from("inventory").insert(payload);if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}showMsg(`تم إضافة صنف مستقل جديد: ${name} (${size}) برصيد ${qty}`)}inCatCustom.value="";inNameCustom.value="";inSizeCustom.value="";refreshEditingFlag();document.getElementById("inQty").value="1";document.getElementById("inPrice").value="";await loadInventory(true,true)}finally{setBusy(false)}});
 stockOutBtn.addEventListener("click",async()=>{if(!sb||busy)return;const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10));if(!category||!name||!size||!qty){showMsg("اختار الفئة والاسم والحجم والكمية","err");return}const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());if(existingIdx===-1){showMsg("الصنف المحدد غير موجود في المخزون","err");return}const existing=inventoryRows[existingIdx],currentStock=Number(existing.stock||0);if(qty>currentStock){showMsg(`الكمية المطلوب خصمها (${qty}) أكبر من الرصيد الحالي (${currentStock})`,"err");return}if(!confirm(`تأكيد خصم ${qty} من "${existing.name}" (${existing.size})؟`))return;const nextStock=currentStock-qty;setBusy(true);try{const{error}=await sb.from("inventory").update({stock:nextStock}).eq("id",existing.id);if(error){showMsg("فشل خصم الكمية: "+error.message,"err");return}showMsg(`تم خصم ${qty} من ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`);await loadInventory(true,true)}finally{setBusy(false)}});
@@ -305,29 +306,4 @@ document.getElementById("exportSalesCsvBtn")?.addEventListener("click",()=>expor
 document.getElementById("closeMonthBtn")?.addEventListener("click",exportAndPurgeMonthSales);
 document.getElementById("saveAutoExportBtn")?.addEventListener("click",()=>{const mode=document.getElementById("autoExportMode").value,hour=Math.min(23,Math.max(0,parseInt(document.getElementById("autoExportHour").value||"23",10)));localStorage.setItem(AUTO_EXPORT_KEY,JSON.stringify({mode,hour}));renderAutoExportUi();showMsg("تم حفظ إعداد التصدير التلقائي")});
 refreshUsersBtn?.addEventListener("click",()=>loadUsers());
-[inCatCustom,inNameCustom,inSizeCustom].forEach(el=>{el.addEventListener("focus",()=>{isEditingCustom=true});el.addEventListener("blur",refreshEditingFlag)});
-inCatSelect.addEventListener("change",()=>{toggleCustomInputs("cat");syncStockInNameOptions()});
-inCatCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInNameOptions()});
-inNameSelect.addEventListener("change",()=>{toggleCustomInputs("name");syncStockInSizeOptions()});
-inNameCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInSizeOptions()});
-inSizeSelect.addEventListener("change",()=>toggleCustomInputs("size"));
-saleCat.addEventListener("change",syncCashierOptions);saleItem.addEventListener("change",syncCashierSizes);saleSizeSel.addEventListener("change",updateCashierAvailability);saleQtyEl.addEventListener("input",updateCashierAvailability);
-document.getElementById("searchInput").addEventListener("input",e=>{searchTerm=e.target.value.trim();renderInventory()});
-catFilterEl.addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
-
-function switchTab(t){
-  if(t==="users"&&!isSuperAdmin())t="cashier";activeTab=t;
-  document.querySelectorAll("#appShell .tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
-  ["cashier","stockin","inventory","sales","users"].forEach(id=>{const el=document.getElementById("tab-"+id);if(el)el.style.display=id===t?"block":"none"});
-  if(t==="sales"){loadSales(true);updateMonthCloseBanner();renderAutoExportUi()}
-  if(t==="inventory")renderInventory();if(t==="cashier")syncCashierOptions();if(t==="stockin"&&!isEditingCustom)syncCategoryLists();if(t==="users"&&isSuperAdmin())loadUsers();
-}
-document.querySelectorAll("#appShell .tabs button").forEach(btn=>btn.addEventListener("click",()=>switchTab(btn.dataset.tab)));
-
-setInterval(()=>{if(!sb||busy||document.hidden||isEditingCustom||!currentProfile?.is_active)return;if(activeTab==="sales")loadSales(true);else if(activeTab==="users"&&isSuperAdmin())loadUsers();else loadInventory(true)},25000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb&&!busy&&currentProfile?.is_active){if(activeTab==="sales")loadSales(true);else if(activeTab==="users"&&isSuperAdmin())loadUsers();else loadInventory(true)}});
-
-loadConfig();renderAutoExportUi();updateMonthCloseBanner();initClient();
-</script>
-</body>
-</html>
+[inCatCustom,inNameCustom,inSizeCustom].forEach(el=>{el.addEventListener("focus
