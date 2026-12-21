@@ -74,13 +74,15 @@
             <select id="inNameSelect"></select>
             <input id="inNameCustom" placeholder="اكتب اسم الصنف أو الكود الجديد..." style="display:none;" />
           </div>
-          <input id="inSize" list="sizeOpts" placeholder="الحجم (50ml, 100ml, 75ml, spray, mist)" />
-          <datalist id="sizeOpts"><option value="50ml"><option value="100ml"><option value="75ml"><option value="spray"><option value="mist"><option value="Box(75+100)"><option value="Box(75+15)"></datalist>
+          <div class="stack">
+            <select id="inSizeSelect"></select>
+            <input id="inSizeCustom" placeholder="اكتب حجم جديد (مثلاً 200ml)..." style="display:none;" />
+          </div>
           <input id="inQty" type="number" min="1" value="1" placeholder="الكمية المضافة" />
           <input id="inPrice" type="number" min="0" step="0.01" placeholder="السعر (اختياري)" />
           <button id="stockInBtn" type="button">إضافة / توريد للمخزون</button>
         </div>
-        <div style="color:var(--muted);font-size:12px;">اختار فئة وصنف موجودين لتزويد رصيدهم، أو اختار <strong>+ فئة جديدة</strong> / <strong>+ صنف جديد</strong> لإضافة سطر مستقل في المخزون.</div>
+        <div style="color:var(--muted);font-size:12px;">اختار فئة وصنف وحجم موجودين لتزويد رصيدهم، أو اختار <strong>+ فئة جديدة</strong> / <strong>+ صنف جديد</strong> / <strong>+ حجم جديد</strong> لإضافة سطر مستقل في المخزون.</div>
       </div>
       <div id="tab-inventory" style="display:none;">
         <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option></select></div>
@@ -95,10 +97,10 @@
 </body>
 <script>
 const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
-const BASE_CATS=["الجاهز","الأورجينال"],NEW_OPT="__NEW__";
+const BASE_CATS=["الجاهز","الأورجينال"],BASE_SIZES=["50ml","100ml","75ml","spray","mist","Box(75+100)","Box(75+15)"],NEW_OPT="__NEW__";
 const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
 const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),saveCfgBtn=document.getElementById("saveCfgBtn"),catFilterEl=document.getElementById("catFilter");
-const inCatSelect=document.getElementById("inCatSelect"),inCatCustom=document.getElementById("inCatCustom"),inNameSelect=document.getElementById("inNameSelect"),inNameCustom=document.getElementById("inNameCustom");
+const inCatSelect=document.getElementById("inCatSelect"),inCatCustom=document.getElementById("inCatCustom"),inNameSelect=document.getElementById("inNameSelect"),inNameCustom=document.getElementById("inNameCustom"),inSizeSelect=document.getElementById("inSizeSelect"),inSizeCustom=document.getElementById("inSizeCustom");
 let sb=null,inventoryRows=[],currentCat="",searchTerm="",busy=false;
 const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=()=>res(true);s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
@@ -109,13 +111,29 @@ function setBusy(state){busy=state;stockInBtn.disabled=state;saveCfgBtn.disabled
 function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
 function getStockInCategory(){return inCatSelect.value===NEW_OPT?inCatCustom.value.trim():inCatSelect.value.trim()}
 function getStockInName(){return inNameSelect.value===NEW_OPT?inNameCustom.value.trim():inNameSelect.value.trim()}
-function toggleCustomInputs(){
+function getStockInSize(){return inSizeSelect.value===NEW_OPT?inSizeCustom.value.trim():inSizeSelect.value.trim()}
+function toggleCustomInputs(focusTarget=""){
   const isNewCat=inCatSelect.value===NEW_OPT;
   inCatCustom.style.display=isNewCat?"block":"none";
-  if(isNewCat)inCatCustom.focus();
+  if(isNewCat&&focusTarget==="cat")inCatCustom.focus();
   const isNewName=inNameSelect.value===NEW_OPT;
   inNameCustom.style.display=isNewName?"block":"none";
-  if(isNewName)inNameCustom.focus();
+  if(isNewName&&focusTarget==="name")inNameCustom.focus();
+  const isNewSize=inSizeSelect.value===NEW_OPT;
+  inSizeCustom.style.display=isNewSize?"block":"none";
+  if(isNewSize&&focusTarget==="size")inSizeCustom.focus();
+}
+function syncStockInSizeOptions(){
+  const cat=getStockInCategory(),name=getStockInName();
+  const matchedSizes=inventoryRows.filter(r=>(!cat||(r.category||"").toLowerCase()===cat.toLowerCase())&&(!name||(r.name||"").toLowerCase()===name.toLowerCase())).map(r=>(r.size||"").trim()).filter(Boolean);
+  const allInventorySizes=inventoryRows.map(r=>(r.size||"").trim()).filter(Boolean);
+  const sizes=[...new Set([...matchedSizes,...BASE_SIZES,...allInventorySizes])];
+  const prev=inSizeSelect.value;
+  inSizeSelect.innerHTML=sizes.map(s=>`<option value="${s}">${s}</option>`).join("")+`<option value="${NEW_OPT}">+ حجم جديد...</option>`;
+  if(sizes.includes(prev))inSizeSelect.value=prev;
+  else if(prev===NEW_OPT)inSizeSelect.value=NEW_OPT;
+  else inSizeSelect.value=matchedSizes[0]||sizes[0]||NEW_OPT;
+  toggleCustomInputs();
 }
 function syncStockInNameOptions(){
   const cat=getStockInCategory();
@@ -128,6 +146,7 @@ function syncStockInNameOptions(){
   else if(prev===NEW_OPT)inNameSelect.value=NEW_OPT;
   else if(!names.length)inNameSelect.value=NEW_OPT;
   toggleCustomInputs();
+  syncStockInSizeOptions();
 }
 function syncCategoryLists(){
   const cats=getAllCategories();
@@ -207,7 +226,7 @@ saleSubmitBtn.addEventListener("click",async()=>{
 });
 stockInBtn.addEventListener("click",async()=>{
   if(!sb||busy)return;
-  const category=getStockInCategory(),name=getStockInName(),size=document.getElementById("inSize").value.trim(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
+  const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
   if(!category||!name||!size||!qty){showMsg("اختار أو اكتب الفئة والاسم والحجم والكمية","err");return}
   if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;
   setBusy(true);
@@ -226,8 +245,8 @@ stockInBtn.addEventListener("click",async()=>{
       if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}
       showMsg(`تم إضافة صنف مستقل جديد: ${name} (${size}) في فئة "${category}" برصيد ${qty}`);
     }
-    inCatCustom.value="";inNameCustom.value="";
-    document.getElementById("inSize").value="";document.getElementById("inQty").value="1";document.getElementById("inPrice").value="";
+    inCatCustom.value="";inNameCustom.value="";inSizeCustom.value="";
+    document.getElementById("inQty").value="1";document.getElementById("inPrice").value="";
     await loadInventory();
   }finally{setBusy(false)}
 });
@@ -237,9 +256,11 @@ saveCfgBtn.addEventListener("click",async()=>{
   setBusy(true);
   try{if(await initClient()){await Promise.all([loadInventory(),loadSales()]);showMsg("تم حفظ الربط وتحديث البيانات")}}finally{setBusy(false)}
 });
-inCatSelect.addEventListener("change",()=>{toggleCustomInputs();syncStockInNameOptions()});
+inCatSelect.addEventListener("change",()=>{toggleCustomInputs("cat");syncStockInNameOptions()});
 inCatCustom.addEventListener("input",syncStockInNameOptions);
-inNameSelect.addEventListener("change",toggleCustomInputs);
+inNameSelect.addEventListener("change",()=>{toggleCustomInputs("name");syncStockInSizeOptions()});
+inNameCustom.addEventListener("input",syncStockInSizeOptions);
+inSizeSelect.addEventListener("change",()=>toggleCustomInputs("size"));
 saleCat.addEventListener("change",syncCashierOptions);
 saleItem.addEventListener("change",syncCashierSizes);
 saleSizeSel.addEventListener("change",updateCashierAvailability);
