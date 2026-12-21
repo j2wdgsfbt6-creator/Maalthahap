@@ -5,221 +5,444 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maalthahap POS</title>
   <style>
-    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626}
+    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626;--warn:#f59e0b}
     *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
     body{margin:0;background:var(--bg);color:var(--text);padding:16px}
     .wrap{max-width:1040px;margin:0 auto}
     .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
     h1{margin:0;font-size:20px;color:var(--accent)}
     .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
     input,select,button{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#101318;color:var(--text);font-size:14px}
     button{background:var(--accent);color:#111;font-weight:700;border:none;cursor:pointer}
     button.btn-sub{background:#374151;color:#f9fafb}
+    button:disabled{opacity:.5;cursor:not-allowed}
     .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
     .tabs button{background:#222733;color:var(--text);width:auto;padding:8px 14px}
     .tabs button.active{background:var(--accent);color:#111}
     table{width:100%;border-collapse:collapse;font-size:13px}
-    th,td{border-bottom:1px solid var(--line);padding:8px;text-align:right}
+    th,td{border-bottom:1px solid var(--line);padding:8px;text-align:right;vertical-align:middle}
     th{color:var(--muted)}
     .msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;display:none}
     .msg.ok{display:block;background:rgba(22,163,74,.15);border:1px solid var(--ok)}
     .msg.err{display:block;background:rgba(220,38,38,.15);border:1px solid var(--err)}
+    .row-actions{display:flex;gap:6px;flex-wrap:wrap}.btn-sm{padding:6px 10px;font-size:12px;width:auto}
+    .btn-del{background:#7f1d1d;color:#fecaca}
     .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#222733}
-    .pill.ok{color:#4ade80;border:1px solid var(--ok)}
+    .pill.ok{color:#4ade80;border:1px solid var(--ok)}.pill.err{color:#f87171;border:1px solid var(--err)}
+    .stock-low{color:#fbbf24;font-weight:700}.stock-out{color:#f87171;font-weight:700}
+    .meta-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+    .stack{display:flex;flex-direction:column;gap:6px}
     .auth-box{max-width:440px;margin:24px auto}
-    .stack{display:flex;flex-direction:column;gap:10px}
+    .user-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+    .chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer}
+    .chk input{width:auto;padding:0;margin:0}
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="bar">
       <h1>ماء الذهب — POS</h1>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div class="user-chip">
         <span id="status" style="color:var(--muted);font-size:13px;">جاري الاتصال...</span>
         <span id="userBadge" class="pill" style="display:none;"></span>
-        <button id="logoutBtn" class="btn-sub" type="button" style="display:none;width:auto;padding:6px 12px;">خروج</button>
+        <button id="logoutBtn" class="btn-sm btn-sub" type="button" style="display:none;">تسجيل خروج</button>
       </div>
     </div>
     <div id="msg" class="msg"></div>
 
-    <div id="authCard" class="card auth-box">
-      <div class="stack">
-        <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="email" />
-        <input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
-        <button id="loginBtn" type="button">دخول</button>
+    <div class="card">
+      <div class="grid">
+        <input id="cfgUrl" placeholder="Supabase Project URL" />
+        <input id="cfgKey" placeholder="Publishable key" />
+        <input id="cfgDevice" placeholder="اسم الجهاز" value="جهاز 1" />
+        <button id="saveCfgBtn" type="button">حفظ الربط وتحديث</button>
       </div>
     </div>
-        <div id="appShell" class="card" style="display:none;">
+
+    <div id="authCard" class="card auth-box">
+      <div class="tabs" style="justify-content:center;">
+        <button id="authTabLogin" class="active" type="button">تسجيل دخول</button>
+        <button id="authTabSignup" type="button">إنشاء حساب</button>
+      </div>
+      <div class="stack" style="gap:10px;">
+        <input id="authFullName" placeholder="الاسم الكامل (يظهر في المبيعات)" style="display:none;" />
+        <input id="authEmail" type="email" placeholder="البريد الإلكتروني" autocomplete="email" />
+        <input id="authPassword" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+        <button id="authSubmitBtn" type="button">دخول</button>
+      </div>
+    </div>
+
+    <div id="appShell" class="card" style="display:none;">
       <div class="tabs">
-        <button class="active" data-tab="cashier" type="button">كاشير</button>
+        <button class="active" data-tab="cashier" type="button">كاشير / بيع</button>
+        <button data-tab="stockin" type="button">الوارد / تعديل كمية</button>
         <button data-tab="inventory" type="button">المخزون</button>
-        <button data-tab="sales" type="button">المبيعات</button>
-        <button id="usersTab" data-tab="users" type="button" style="display:none;">إدارة المستخدمين</button>
+        <button data-tab="sales" type="button">سجل المبيعات</button>
+        <button id="usersTabBtn" data-tab="users" type="button" style="display:none;">إدارة المستخدمين</button>
       </div>
 
       <div id="tab-cashier">
-        <p style="margin:0;color:var(--muted);">مرحباً بك في شاشة الكاشير.</p>
-      </div>
-
-      <div id="tab-inventory" style="display:none;">
-        <div style="overflow:auto;">
-          <table>
-            <thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th></tr></thead>
-            <tbody id="invBody"></tbody>
-          </table>
+        <div class="grid" style="margin-bottom:12px;">
+          <select id="saleCat"><option value="">كل الأقسام</option></select>
+          <select id="saleItem"></select>
+          <select id="saleSize"></select>
+          <input id="saleQty" type="number" min="1" value="1" placeholder="الكمية" />
+          <button id="saleSubmitBtn" type="button">تأكيد البيع</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;">
+          <span>الرصيد المتاح: <strong id="saleStock">0</strong></span>
+          <span id="saleAvail" class="pill">غير متاح</span>
         </div>
       </div>
 
-      <div id="tab-sales" style="display:none;">
-        <div style="overflow:auto;">
-          <table>
-            <thead><tr><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>البائع</th></tr></thead>
-            <tbody id="salesBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <div id="tab-stockin" style="display:none;">
+        <div class="grid" style="margin-bottom:12px;">
+          <div class="stack">
+            <select id="inCatSelect"></select>
+            <input id="inCatCustom" placeholder="اكتب فئة / نوع جديد..." style="display:none;" />
+          </div>
+          <div class="stack">
+            <select id="inNameSelect"></select>
+            <input id="inNameCustom" placeholder="اكتب اسم الصنف أو الكود الجديد..." style="display:none;" />
+          </div>
+          <div class="stack">
+            <select id="inSizeSelect"></select>
+            <input id="inSizeCustom" placeholder="اكتب حجم جديد (مثلاً 200ml)..." style="display:none;" />
+          </div>
+          <input id="inQty" type
+            <script>
+const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
+const BASE_CATS=["الجاهز","الأورجينال"],BASE_SIZES=["50ml","100ml","75ml","spray","mist","Box(75+100)","Box(75+15)"],NEW_OPT="__NEW__";
+const AUTO_EXPORT_KEY="mh_auto_export_cfg",LAST_EXPORT_KEY="mh_last_export_stamp",MONTH_CLOSE_DISMISS_KEY="mh_month_close_done";
+const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
+const authCard=document.getElementById("authCard"),appShell=document.getElementById("appShell"),userBadge=document.getElementById("userBadge"),logoutBtn=document.getElementById("logoutBtn");
+const authTabLogin=document.getElementById("authTabLogin"),authTabSignup=document.getElementById("authTabSignup"),authFullName=document.getElementById("authFullName"),authEmail=document.getElementById("authEmail"),authPassword=document.getElementById("authPassword"),authSubmitBtn=document.getElementById("authSubmitBtn");
+const usersTabBtn=document.getElementById("usersTabBtn"),usersBody=document.getElementById("usersBody"),refreshUsersBtn=document.getElementById("refreshUsersBtn");
+const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),stockOutBtn=document.getElementById("stockOutBtn"),saveCfgBtn=document.getElementById("saveCfgBtn"),catFilterEl=document.getElementById("catFilter");
+const inCatSelect=document.getElementById("inCatSelect"),inCatCustom=document.getElementById("inCatCustom"),inNameSelect=document.getElementById("inNameSelect"),inNameCustom=document.getElementById("inNameCustom"),inSizeSelect=document.getElementById("inSizeSelect"),inSizeCustom=document.getElementById("inSizeCustom");
 
-      <div id="tab-users" style="display:none;">
-        <div style="overflow:auto;">
-          <table>
-            <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الحالة</th></tr></thead>
-            <tbody id="usersBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    const URL = "https://sjlvtesbtjdrrvnoesyw.supabase.co";
-    const KEY = "sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
-    const sb = window.supabase.createClient(URL, KEY);
+let sb=null,sessionUser=null,currentProfile=null,authMode="login",entering=false;
+let inventoryRows=[],currentCat="",searchTerm="",busy=false,activeTab="cashier",invSig="",salesSig="",isEditingCustom=false;
 
-    const statusEl = document.getElementById("status");
-    const msgEl = document.getElementById("msg");
-    const authCard = document.getElementById("authCard");
-    const appShell = document.getElementById("appShell");
-    const userBadge = document.getElementById("userBadge");
-    const logoutBtn = document.getElementById("logoutBtn");
-    const usersTab = document.getElementById("usersTab");
+const esc=v=>String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
+const canDelete=()=>Boolean(currentProfile?.is_active&&(currentProfile?.role==="admin"||currentProfile?.can_delete));
+const isAdmin=()=>Boolean(currentProfile?.is_active&&currentProfile?.role==="admin");
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=()=>res(true);s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
+async function ensureSdk(){if(window.supabase?.createClient)return true;for(const u of["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","https://unpkg.com/@supabase/supabase-js@2"]){try{await loadScript(u);if(window.supabase?.createClient)return true}catch(_){}}return false}
+function loadConfig(){cfgUrl.value=localStorage.getItem("mh_url")||DEFAULT_URL;cfgKey.value=localStorage.getItem("mh_key")||DEFAULT_KEY;cfgDevice.value=localStorage.getItem("mh_device")||"جهاز 1"}
 
-    const showMsg = (t, type = "ok") => {
-      msgEl.textContent = t;
-      msgEl.className = "msg " + type;
-    };
+function setBusy(state){
+  busy=state;
+  stockInBtn.disabled=state;stockOutBtn.disabled=state;saveCfgBtn.disabled=state;authSubmitBtn.disabled=state;logoutBtn.disabled=state;
+  const closeMonthBtn=document.getElementById("closeMonthBtn"),exportSalesCsvBtn=document.getElementById("exportSalesCsvBtn"),saveAutoExportBtn=document.getElementById("saveAutoExportBtn");
+  if(closeMonthBtn)closeMonthBtn.disabled=state;if(exportSalesCsvBtn)exportSalesCsvBtn.disabled=state;if(saveAutoExportBtn)saveAutoExportBtn.disabled=state;
+  if(refreshUsersBtn)refreshUsersBtn.disabled=state;
+  if(state)saleSubmitBtn.disabled=true; else updateCashierAvailability();
+  document.querySelectorAll("#appShell .btn-del, #appShell .btn-sm").forEach(b=>{if(b!==logoutBtn)b.disabled=state});
+}
 
-    const esc = v => String(v ?? "").replace(/[&<>"']/g, m => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[m]));
+function renderAuthState(){
+  const loggedIn=Boolean(sessionUser&&currentProfile&&currentProfile.is_active);
+  authCard.style.display=loggedIn?"none":"block";
+  appShell.style.display=loggedIn?"block":"none";
+  logoutBtn.style.display=loggedIn?"inline-block":"none";
+  if(!loggedIn){
+    userBadge.style.display="none";usersTabBtn.style.display="none";
+    if(activeTab==="users")switchTab("cashier");
+    return;
+  }
+  const label=currentProfile.full_name||sessionUser.email||"مستخدم";
+  userBadge.textContent=`${label} (${currentProfile.role})`;
+  userBadge.className="pill ok";userBadge.style.display="inline-block";
+  usersTabBtn.style.display=isAdmin()?"inline-block":"none";
+  if(!isAdmin()&&activeTab==="users")switchTab("cashier");
+}
 
-    let entering = false;
-
-    async function enterApp(user) {
-      if (!user || entering) return;
-      entering = true;
-      try {
-        statusEl.textContent = "جاري التحقق...";
-        const { data, error } = await sb
-          .from("profiles")
-          .select("id,email,full_name,role,is_active")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (error) {
-          statusEl.textContent = "خطأ صلاحيات";
-          showMsg("تعذر قراءة profiles: " + error.message, "err");
-          return;
-        }
-        if (!data) {
-          statusEl.textContent = "غير مسجل";
-          showMsg("حسابك غير موجود في جدول profiles.", "err");
-          return;
-        }
-        if (!data.is_active) {
-          statusEl.textContent = "موقوف";
-          showMsg("حسابك موقوف مؤقتاً.", "err");
-          return;
-        }
-
-        authCard.style.display = "none";
-        appShell.style.display = "block";
-        logoutBtn.style.display = "inline-block";
-
-        userBadge.textContent = `${data.full_name || data.email} (${data.role})`;
-        userBadge.className = "pill ok";
-        userBadge.style.display = "inline-block";
-        statusEl.textContent = "متصل";
-        usersTab.style.display = data.role === "admin" ? "inline-block" : "none";
-
-        const { data: inv } = await sb.from("inventory").select("name,category,size,stock").limit(50);
-        document.getElementById("invBody").innerHTML = (inv || [])
-          .map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${esc(r.size)}</td><td>${esc(r.stock)}</td></tr>`)
-          .join("");
-
-        const { data: sls } = await sb.from("sales").select("created_at,item_name,qty,user_name").order("created_at", { ascending: false }).limit(50);
-        document.getElementById("salesBody").innerHTML = (sls || [])
-          .map(s => `<tr><td>${esc(new Date(s.created_at).toLocaleString("ar-EG"))}</td><td>${esc(s.item_name)}</td><td>${esc(s.qty)}</td><td>${esc(s.user_name || "-")}</td></tr>`)
-          .join("");
-
-        if (data.role === "admin") {
-          const { data: us } = await sb.from("profiles").select("full_name,email,role,is_active");
-          document.getElementById("usersBody").innerHTML = (us || [])
-            .map(u => `<tr><td>${esc(u.full_name || "-")}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${u.is_active ? "نشط" : "موقوف"}</td></tr>`)
-            .join("");
-        }
-      } finally {
-        entering = false;
-      }
+async function enterApp(user){
+  if(!user||entering)return;
+  entering=true;
+  try{
+    statusEl.textContent="جاري التحقق...";
+    const{data,error}=await sb.from("profiles").select("id,email,full_name,role,can_delete,is_active").eq("id",user.id).maybeSingle();
+    if(error){statusEl.textContent="خطأ صلاحيات";showMsg("تعذر قراءة profiles: "+error.message,"err");return}
+    if(!data){statusEl.textContent="غير مسجل";showMsg("حسابك غير موجود في جدول profiles.","err");return}
+    if(!data.is_active){
+      statusEl.textContent="موقوف";
+      showMsg("حسابك موقوف مؤقتاً، تواصل مع الإدارة","err");
+      await sb.auth.signOut();sessionUser=null;currentProfile=null;renderAuthState();return;
     }
+    sessionUser=user;currentProfile=data;
+    statusEl.textContent="متصل";
+    renderAuthState();
+    await Promise.all([loadInventory(false,true),loadSales(false,true)]);
+    await checkScheduledSalesExport();
+    if(isAdmin())await loadUsers();
+  }finally{entering=false}
+}
 
-    document.getElementById("loginBtn").addEventListener("click", async () => {
-      const email = document.getElementById("email").value.trim();
-      const password = document.getElementById("password").value;
-      if (!email || !password) {
-        showMsg("أدخل البريد الإلكتروني وكلمة المرور", "err");
-        return;
-      }
-      statusEl.textContent = "جاري الدخول...";
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        statusEl.textContent = "فشل";
-        showMsg(error.message, "err");
-        return;
-      }
-      showMsg("تم تسجيل الدخول بنجاح");
-      await enterApp(data.user);
-    });
+async function initClient(){
+  const url=cfgUrl.value.trim(),key=cfgKey.value.trim();
+  if(!url||!key){statusEl.textContent="أدخل رابط ومفتاح Supabase";return false}
+  statusEl.textContent="جاري تحميل المكتبة...";
+  if(!await ensureSdk()){statusEl.textContent="فشل SDK";showMsg("تعذر تحميل مكتبة Supabase. جرّب Wi-Fi أو اقفل VPN.","err");return false}
+  sb=window.supabase.createClient(url,key);
+  sb.auth.onAuthStateChange(async(event,session)=>{
+    if((event==="SIGNED_IN"||event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")&&session?.user){
+      await enterApp(session.user);
+    }else if(event==="SIGNED_OUT"){
+      sessionUser=null;currentProfile=null;invSig="";salesSig="";renderAuthState();statusEl.textContent="غير مسجل";
+    }
+  });
+  statusEl.textContent="جاري فحص الجلسة...";
+  const{data:{session}}=await sb.auth.getSession();
+  if(session?.user)await enterApp(session.user);
+  else statusEl.textContent="غير مسجل";
+  return true;
+}
 
-    sb.auth.onAuthStateChange(async (event, session) => {
-      if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && session?.user) {
-        await enterApp(session.user);
-      } else if (event === "SIGNED_OUT") {
-        authCard.style.display = "block";
-        appShell.style.display = "none";
-        logoutBtn.style.display = "none";
-        userBadge.style.display = "none";
-        statusEl.textContent = "غير مسجل";
-      }
-    });
+function setAuthMode(mode){
+  authMode=mode;
+  authTabLogin.classList.toggle("active",mode==="login");
+  authTabSignup.classList.toggle("active",mode==="signup");
+  authFullName.style.display=mode==="signup"?"block":"none";
+  authSubmitBtn.textContent=mode==="signup"?"إنشاء حساب":"دخول";
+}
+authTabLogin.addEventListener("click",()=>setAuthMode("login"));
+authTabSignup.addEventListener("click",()=>setAuthMode("signup"));
 
-    logoutBtn.addEventListener("click", async () => {
-      await sb.auth.signOut();
-      location.reload();
-    });
+authSubmitBtn.addEventListener("click",async()=>{
+  if(!sb||busy)return;
+  const email=authEmail.value.trim(),password=authPassword.value,fullName=authFullName.value.trim();
+  if(!email||!password){showMsg("أدخل البريد الإلكتروني وكلمة المرور","err");return}
+  setBusy(true);
+  try{
+    if(authMode==="signup"){
+      const{data,error}=await sb.auth.signUp({email,password,options:{data:{full_name:fullName}}});
+      if(error){showMsg("فشل إنشاء الحساب: "+error.message,"err");return}
+      if(!data.session){showMsg("تم إنشاء الحساب. فعّل البريد الإلكتروني ثم سجل دخولك.","ok");setAuthMode("login");return}
+      showMsg("تم إنشاء الحساب وتسجيل الدخول");await enterApp(data.user);
+    }else{
+      const{data,error}=await sb.auth.signInWithPassword({email,password});
+      if(error){showMsg("فشل تسجيل الدخول: "+error.message,"err");return}
+      showMsg("تم تسجيل الدخول بنجاح");await enterApp(data.user);
+    }
+  }finally{setBusy(false)}
+});
 
-    document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-      document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("active"));
-      b.classList.add("active");
-      ["cashier", "inventory", "sales", "users"].forEach(id => {
-        document.getElementById("tab-" + id).style.display = id === b.dataset.tab ? "block" : "none";
-      });
-    }));
+logoutBtn.addEventListener("click",async()=>{
+  if(!sb||busy)return;
+  setBusy(true);
+  try{await sb.auth.signOut();sessionUser=null;currentProfile=null;invSig="";salesSig="";renderAuthState();statusEl.textContent="غير مسجل";showMsg("تم تسجيل الخروج")}finally{setBusy(false)}
+});
 
-    (async () => {
-      const { data: { session } } = await sb.auth.getSession();
-      if (session?.user) await enterApp(session.user);
-      else statusEl.textContent = "غير مسجل";
-    })();
-  </script>
+function csvEscape(v){const s=String(v??"");return`"${s.replace(/"/g,'""')}"`}
+function downloadCsv(filename,headers,rows){
+  const lines=[headers.map(csvEscape).join(","),...rows.map(r=>r.map(csvEscape).join(","))];
+  const blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function exportSalesCsv(reasonLabel="manual"){
+  if(!sb||!currentProfile?.is_active)return false;
+  const{data,error}=await sb.from("sales").select("id,created_at,item_name,category,size,qty,device_name,user_name").order("created_at",{ascending:false}).limit(5000);
+  if(error){showMsg("فشل تصدير المبيعات: "+error.message,"err");return false}
+  const rows=(data||[]).map(s=>[s.id,s.created_at,s.item_name,s.category,s.size,s.qty,s.device_name,s.user_name]);
+  const stamp=new Date().toISOString().slice(0,10);
+  downloadCsv(`maalthahap-sales-${stamp}-${reasonLabel}.csv`,["id","created_at","item_name","category","size","qty","device_name","user_name"],rows);
+  showMsg(`تم تصدير ملف CSV للمبيعات (${rows.length} سجل)`);
+  return true;
+}
+function getAutoExportCfg(){try{return JSON.parse(localStorage.getItem(AUTO_EXPORT_KEY)||"{}")}catch(_){return{}}}
+function renderAutoExportUi(){
+  const cfg=getAutoExportCfg();
+  const modeEl=document.getElementById("autoExportMode"),hourEl=document.getElementById("autoExportHour"),infoEl=document.getElementById("lastExportInfo");
+  if(modeEl)modeEl.value=cfg.mode||"off";
+  if(hourEl)hourEl.value=Number.isFinite(cfg.hour)?cfg.hour:23;
+  if(infoEl)infoEl.textContent="آخر تصدير تلقائي: "+(localStorage.getItem(LAST_EXPORT_KEY)||"لا يوجد");
+}
+async function checkScheduledSalesExport(){
+  if(!sb||busy||!currentProfile?.is_active)return;
+  const cfg=getAutoExportCfg();if(!cfg.mode||cfg.mode==="off")return;
+  const now=new Date(),hour=Number.isFinite(cfg.hour)?cfg.hour:23;if(now.getHours()<hour)return;
+  const y=now.getFullYear(),m=now.getMonth(),d=now.getDate(),lastDay=new Date(y,m+1,0).getDate();
+  let key="";
+  if(cfg.mode==="monthly_end"&&d===lastDay)key=`month-${y}-${String(m+1).padStart(2,"0")}`;
+  if(cfg.mode==="daily_at")key=`day-${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  if(!key||localStorage.getItem(LAST_EXPORT_KEY)===key)return;
+  if(await exportSalesCsv("auto")){localStorage.setItem(LAST_EXPORT_KEY,key);renderAutoExportUi()}
+}
+function shouldShowMonthCloseBanner(){
+  const now=new Date(),y=now.getFullYear(),m=now.getMonth(),d=now.getDate(),lastDay=new Date(y,m+1,0).getDate();
+  return d===lastDay&&localStorage.getItem(MONTH_CLOSE_DISMISS_KEY)!==`${y}-${String(m+1).padStart(2,"0")}`;
+}
+function updateMonthCloseBanner(){
+  const banner=document.getElementById("monthCloseBanner"),textEl=document.getElementById("monthCloseText");
+  if(!banner||!textEl)return;
+  const show=shouldShowMonthCloseBanner();
+  banner.style.display=show?"block":"none";banner.className=show?"msg ok":"msg";
+  if(show)textEl.textContent="تنبيه شهري: اليوم آخر يوم في الشهر. صدّر المبيعات CSV ثم امسحها من السيرفر.";
+}
+async function exportAndPurgeMonthSales(){
+  if(!sb||busy||!canDelete())return;
+  setBusy(true);
+  try{
+    const{data,error}=await sb.from("sales").select("id,created_at,item_name,category,size,qty,device_name,user_name").order("created_at",{ascending:true});
+    if(error){showMsg("فشل جلب المبيعات للتصدير: "+error.message,"err");return}
+    const rows=data||[];if(!rows.length){showMsg("لا توجد مبيعات لمسحها","err");return}
+    const stamp=new Date().toISOString().slice(0,10);
+    downloadCsv(`maalthahap-sales-close-${stamp}.csv`,["id","created_at","item_name","category","size","qty","device_name","user_name"],rows.map(s=>[s.id,s.created_at,s.item_name,s.category,s.size,s.qty,s.device_name,s.user_name]));
+    if(!confirm(`تم تجهيز تنزيل ملف CSV لـ ${rows.length} عملية بيع.\nتأكيد مسح هذه السجلات نهائياً من السيرفر؟`))return;
+    const ids=rows.map(r=>r.id);
+    for(let i=0;i<ids.length;i+=200){
+      const{error:delErr}=await sb.from("sales").delete().in("id",ids.slice(i,i+200));
+      if(delErr){showMsg("فشل مسح جزء من السجلات: "+delErr.message,"err");await loadSales(true,true);return}
+    }
+    const now=new Date();localStorage.setItem(MONTH_CLOSE_DISMISS_KEY,`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`);
+    updateMonthCloseBanner();showMsg(`تم تصدير ومسح ${rows.length} عملية بيع`);await loadSales(true,true);
+  }finally{setBusy(false)}
+}
+      function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
+function getStockInCategory(){return inCatSelect.value===NEW_OPT?inCatCustom.value.trim():inCatSelect.value.trim()}
+function getStockInName(){return inNameSelect.value===NEW_OPT?inNameCustom.value.trim():inNameSelect.value.trim()}
+function getStockInSize(){return inSizeSelect.value===NEW_OPT?inSizeCustom.value.trim():inSizeSelect.value.trim()}
+function refreshEditingFlag(){isEditingCustom=document.activeElement===inCatCustom||document.activeElement===inNameCustom||document.activeElement===inSizeCustom||(inCatCustom.value.trim()!==""||inNameCustom.value.trim()!==""||inSizeCustom.value.trim()!=="")}
+function toggleCustomInputs(focusTarget=""){
+  const isNewCat=inCatSelect.value===NEW_OPT;inCatCustom.style.display=isNewCat?"block":"none";if(isNewCat&&focusTarget==="cat")inCatCustom.focus();
+  const isNewName=inNameSelect.value===NEW_OPT;inNameCustom.style.display=isNewName?"block":"none";if(isNewName&&focusTarget==="name")inNameCustom.focus();
+  const isNewSize=inSizeSelect.value===NEW_OPT;inSizeCustom.style.display=isNewSize?"block":"none";if(isNewSize&&focusTarget==="size")inSizeCustom.focus();
+  refreshEditingFlag();
+}
+function syncStockInSizeOptions(){
+  const cat=getStockInCategory(),name=getStockInName();
+  const matchedSizes=inventoryRows.filter(r=>(!cat||(r.category||"").toLowerCase()===cat.toLowerCase())&&(!name||(r.name||"").toLowerCase()===name.toLowerCase())).map(r=>(r.size||"").trim()).filter(Boolean);
+  const allInventorySizes=inventoryRows.map(r=>(r.size||"").trim()).filter(Boolean);
+  const sizes=[...new Set([...matchedSizes,...BASE_SIZES,...allInventorySizes])],prev=inSizeSelect.value;
+  inSizeSelect.innerHTML=sizes.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("")+`<option value="${NEW_OPT}">+ حجم جديد...</option>`;
+  if(sizes.includes(prev))inSizeSelect.value=prev;else if(prev===NEW_OPT)inSizeSelect.value=NEW_OPT;else inSizeSelect.value=matchedSizes[0]||sizes[0]||NEW_OPT;
+  toggleCustomInputs();
+}
+function syncStockInNameOptions(){
+  const cat=getStockInCategory(),scoped=inventoryRows.filter(r=>!cat||(r.category||"").toLowerCase()===cat.toLowerCase()),source=scoped.length?scoped:inventoryRows;
+  const names=[...new Set(source.map(r=>(r.name||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar")),prev=inNameSelect.value;
+  inNameSelect.innerHTML=names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")+`<option value="${NEW_OPT}">+ صنف جديد...</option>`;
+  if(names.includes(prev))inNameSelect.value=prev;else if(prev===NEW_OPT)inNameSelect.value=NEW_OPT;else if(!names.length)inNameSelect.value=NEW_OPT;
+  toggleCustomInputs();syncStockInSizeOptions();
+}
+function syncCategoryLists(){
+  const cats=getAllCategories(),prevCat=inCatSelect.value;
+  inCatSelect.innerHTML=cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")+`<option value="${NEW_OPT}">+ فئة جديدة...</option>`;
+  if(cats.includes(prevCat))inCatSelect.value=prevCat;else if(prevCat===NEW_OPT)inCatSelect.value=NEW_OPT;else inCatSelect.value=cats[0]||"الجاهز";
+  const prevSaleCat=saleCat.value;
+  saleCat.innerHTML=`<option value="">كل الأقسام</option>`+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if(cats.includes(prevSaleCat))saleCat.value=prevSaleCat;
+  const prevFilter=catFilterEl.value;
+  catFilterEl.innerHTML=`<option value="">كل الأقسام</option>`+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if(cats.includes(prevFilter))catFilterEl.value=prevFilter;else{currentCat="";catFilterEl.value=""}
+  syncStockInNameOptions();
+}
+function computeInvSig(rows){return rows.map(r=>`${r.id}:${r.stock}:${r.price??""}:${r.name}:${r.category}:${r.size}`).join("|")}
+function applyInventoryState(rows,force=false){
+  const nextSig=computeInvSig(rows);if(!force&&nextSig===invSig)return;
+  invSig=nextSig;inventoryRows=rows;
+  if(activeTab==="inventory")renderInventory();
+  if(activeTab==="cashier")syncCashierOptions();
+  if(activeTab==="stockin"&&!isEditingCustom)syncCategoryLists();
+}
+async function loadInventory(silent=false,force=false){
+  if(!sb||!currentProfile?.is_active)return;
+  const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");
+  if(error){if(!silent){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err")}return}
+  applyInventoryState(data||[],force);
+}
+function stockClass(s){const n=Number(s||0);return n<=0?"stock-out":n<2?"stock-low":""}
+function renderInventory(){
+  const q=searchTerm.toLowerCase(),rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q))),allowDel=canDelete();
+  document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${esc(r.size)}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td>${allowDel?`<div class="row-actions"><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="deleteItem('${esc(r.id)}')">حذف</button></div>`:`<span style="color:var(--muted);font-size:12px;">—</span>`}</td></tr>`).join("");
+}
+function syncCashierOptions(){
+  const cat=saleCat.value,filteredNames=[...new Set(inventoryRows.filter(r=>!cat||r.category===cat).map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar")),prevName=saleItem.value;
+  saleItem.innerHTML=filteredNames.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if(filteredNames.includes(prevName))saleItem.value=prevName;syncCashierSizes();
+}
+function syncCashierSizes(){
+  const cat=saleCat.value,name=saleItem.value,sizes=[...new Set(inventoryRows.filter(r=>(!cat||r.category===cat)&&r.name===name).map(r=>r.size).filter(Boolean))],prevSize=saleSizeSel.value;
+  saleSizeSel.innerHTML=sizes.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  if(sizes.includes(prevSize))saleSizeSel.value=prevSize;updateCashierAvailability();
+}
+function updateCashierAvailability(){
+  const cat=saleCat.value,name=saleItem.value,size=saleSizeSel.value,qty=Math.max(1,parseInt(saleQtyEl.value||"1",10));
+  const row=inventoryRows.find(r=>(!cat||r.category===cat)&&r.name===name&&r.size===size),stock=row?Number(row.stock||0):0;
+  saleStockEl.textContent=stock;const ok=Boolean(currentProfile?.is_active)&&!!row&&stock>=qty;
+  saleAvailEl.textContent=ok?"متاح":"غير متاح";saleAvailEl.className="pill "+(ok?"ok":"err");saleSubmitBtn.disabled=busy||!ok;
+}
+async function loadSales(silent=false,force=false){
+  if(!sb||!currentProfile?.is_active)return;
+  const{data,error}=await sb.from("sales").select("id,created_at,item_name,category,size,qty,device_name,user_name").order("created_at",{ascending:false}).limit(50);
+  if(error){if(!silent)showMsg("خطأ المبيعات: "+error.message,"err");return}
+  const rows=data||[],nextSig=rows.map(s=>`${s.id}:${s.qty}:${s.created_at}:${s.user_name||""}`).join("|");
+  if(!force&&nextSig===salesSig)return;salesSig=nextSig;
+  document.getElementById("salesTotalQty").textContent=rows.reduce((sum,s)=>sum+Number(s.qty||0),0);
+  const allowDel=canDelete();
+  document.getElementById("salesBody").innerHTML=rows.map(s=>`<tr><td>${esc(new Date(s.created_at).toLocaleString("ar-EG"))}</td><td>${esc(s.item_name)}</td><td>${esc(s.category)}</td><td>${esc(s.size)}</td><td>${s.qty}</td><td>${esc(s.user_name||"—")}</td><td>${esc(s.device_name||"—")}</td><td>${allowDel?`<div class="row-actions"><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="cancelSale('${esc(s.id)}','${encodeURIComponent(s.item_name||"")}',${Number(s.qty||0)})">إلغاء</button><button class="btn-sm btn-del" type="button" ${busy?"disabled":""} onclick="deleteSale('${esc(s.id)}','${encodeURIComponent(s.item_name||"")}',${Number(s.qty||0)})">حذف</button></div>`:`<span style="color:var(--muted);font-size:12px;">—</span>`}</td></tr>`).join("");
+}
+
+async function loadUsers(){
+  if(!sb||!isAdmin())return;
+  const{data,error}=await sb.from("profiles").select("id,email,full_name,role,can_delete,is_active,created_at").order("created_at",{ascending:false});
+  if(error){showMsg("فشل تحميل المستخدمين: "+error.message,"err");return}
+  usersBody.innerHTML=(data||[]).map(u=>`<tr>
+    <td>${esc(u.full_name||"—")}</td><td>${esc(u.email||"—")}</td>
+    <td><select class="btn-sm" onchange="updateUserRole('${esc(u.id)}',this.value)" ${busy?"disabled":""}><option value="cashier" ${u.role==="cashier"?"selected":""}>cashier</option><option value="editor" ${u.role==="editor"?"selected":""}>editor</option><option value="admin" ${u.role==="admin"?"selected":""}>admin</option></select></td>
+    <td><label class="chk"><input type="checkbox" ${u.can_delete?"checked":""} onchange="updateUserDelete('${esc(u.id)}',this.checked)" ${busy?"disabled":""}/><span>حذف</span></label></td>
+    <td><span class="pill ${u.is_active?"ok":"err"}">${u.is_active?"نشط":"موقوف"}</span></td>
+    <td><div class="row-actions"><button class="btn-sm btn-sub" type="button" onclick="toggleUserActive('${esc(u.id)}',${!u.is_active})" ${busy?"disabled":""}>${u.is_active?"إيقاف":"تفعيل"}</button>${u.id!==sessionUser?.id?`<button class="btn-sm btn-del" type="button" onclick="deleteUserProfile('${esc(u.id)}','${esc(u.email||"")}')" ${busy?"disabled":""}>حذف</button>`:""}</div></td>
+  </tr>`).join("");
+}
+
+window.updateUserRole=async(id,role)=>{if(!sb||!isAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({role}).eq("id",id);if(error){showMsg("فشل تغيير الدور: "+error.message,"err");return}showMsg("تم تحديث الدور");await loadUsers()}finally{setBusy(false)}};
+window.updateUserDelete=async(id,can_delete)=>{if(!sb||!isAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({can_delete}).eq("id",id);if(error){showMsg("فشل تحديث صلاحية الحذف: "+error.message,"err");return}showMsg("تم تحديث صلاحية الحذف");await loadUsers()}finally{setBusy(false)}};
+window.toggleUserActive=async(id,is_active)=>{if(!sb||!isAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({is_active}).eq("id",id);if(error){showMsg("فشل تحديث الحالة: "+error.message,"err");return}showMsg(is_active?"تم تفعيل الحساب":"تم إيقاف الحساب مؤقتاً");await loadUsers()}finally{setBusy(false)}};
+window.deleteUserProfile=async(id,email)=>{if(!sb||!isAdmin()||busy)return;if(!confirm(`حذف ملف "${email}" من profiles؟`))return;setBusy(true);try{const{error}=await sb.from("profiles").delete().eq("id",id);if(error){showMsg("فشل حذف الحساب: "+error.message,"err");return}showMsg("تم حذف الحساب من profiles");await loadUsers()}finally{setBusy(false)}};
+
+window.cancelSale=async(saleId,encodedName,qty)=>{if(!sb||!saleId||busy||!canDelete())return;const name=decodeURIComponent(encodedName||"");if(!confirm(`تأكيد إلغاء بيع ${qty} من ${name} وإرجاعها للمخزون؟`))return;setBusy(true);try{const{error}=await sb.rpc("cancel_sale",{p_sale_id:saleId});if(error){showMsg("فشل إلغاء البيعة: "+error.message,"err");return}showMsg(`تم إلغاء البيعة وإرجاع ${qty} من ${name} للمخزون`);await Promise.all([loadInventory(true,true),loadSales(true,true)])}finally{setBusy(false)}};
+window.deleteSale=async(saleId,encodedName,qty)=>{if(!sb||!saleId||busy||!canDelete())return;const name=decodeURIComponent(encodedName||"");if(!confirm(`حذف سجل بيع ${qty} من ${name} نهائياً بدون إرجاع للمخزون؟`))return;setBusy(true);try{const{error}=await sb.from("sales").delete().eq("id",saleId);if(error){showMsg("فشل حذف السجل: "+error.message,"err");return}showMsg(`تم حذف سجل بيع ${name}`);await loadSales(true,true)}finally{setBusy(false)}};
+window.sellItem=async(itemId,qty)=>{if(busy||!sb)return;const item=inventoryRows.find(x=>x.id===itemId);if(!item)return;setBusy(true);try{const{error}=await sb.rpc("record_sale",{p_item_id:item.id,p_item_name:item.name,p_category:item.category,p_size:item.size,p_qty:qty,p_device_name:cfgDevice.value.trim()||"جهاز 1"});if(error){showMsg("فشل البيع: "+error.message,"err");return}showMsg(`تم تسجيل بيع ${qty} من ${item.name} (${item.size})`);await Promise.all([loadInventory(true,true),loadSales(true,true)])}finally{setBusy(false)}};
+window.deleteItem=async(itemId)=>{if(!sb||!itemId||busy||!canDelete())return;const item=inventoryRows.find(x=>x.id===itemId);if(!item)return;if(!confirm(`تأكيد حذف "${item.name}" (${item.category} - ${item.size}) نهائياً من المخزون؟`))return;setBusy(true);try{const{error}=await sb.from("inventory").delete().eq("id",itemId);if(error){showMsg("فشل حذف الصنف: "+error.message,"err");return}showMsg(`تم حذف ${item.name} (${item.size}) من المخزون`);await loadInventory(true,true)}finally{setBusy(false)}};
+
+saleSubmitBtn.addEventListener("click",async()=>{if(busy)return;const cat=saleCat.value,name=saleItem.value,size=saleSizeSel.value,qty=Math.max(1,parseInt(saleQtyEl.value||"1",10)),row=inventoryRows.find(r=>(!cat||r.category===cat)&&r.name===name&&r.size===size);if(!row){showMsg("اختر صنفاً وحجماً صحيحاً","err");return}await window.sellItem(row.id,qty)});
+stockInBtn.addEventListener("click",async()=>{if(!sb||busy)return;const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();if(!category||!name||!size||!qty){showMsg("اختار أو اكتب الفئة والاسم والحجم والكمية","err");return}if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());setBusy(true);try{if(existingIdx!==-1){const existing=inventoryRows[existingIdx],nextStock=Number(existing.stock||0)+qty,patch={stock:nextStock};if(priceVal!=="")patch.price=Number(priceVal);const{error}=await sb.from("inventory").update(patch).eq("id",existing.id);if(error){showMsg("فشل تحديث المخزون: "+error.message,"err");return}showMsg(`تم توريد ${qty} على ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`)}else{const slug=s=>String(s||"").trim().toLowerCase().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,""),newId=`${slug(category)||"cat"}-${slug(name)||"item"}-${slug(size)||"sz"}-${Date.now().toString(36)}`,payload={id:newId,name,category,size,stock:qty};if(priceVal!=="")payload.price=Number(priceVal);const{error}=await sb.from("inventory").insert(payload);if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}showMsg(`تم إضافة صنف مستقل جديد: ${name} (${size}) برصيد ${qty}`)}inCatCustom.value="";inNameCustom.value="";inSizeCustom.value="";refreshEditingFlag();document.getElementById("inQty").value="1";document.getElementById("inPrice").value="";await loadInventory(true,true)}finally{setBusy(false)}});
+stockOutBtn.addEventListener("click",async()=>{if(!sb||busy)return;const category=getStockInCategory(),name=getStockInName(),size=getStockInSize(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10));if(!category||!name||!size||!qty){showMsg("اختار الفئة والاسم والحجم والكمية","err");return}const existingIdx=inventoryRows.findIndex(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());if(existingIdx===-1){showMsg("الصنف المحدد غير موجود في المخزون","err");return}const existing=inventoryRows[existingIdx],currentStock=Number(existing.stock||0);if(qty>currentStock){showMsg(`الكمية المطلوب خصمها (${qty}) أكبر من الرصيد الحالي (${currentStock})`,"err");return}if(!confirm(`تأكيد خصم ${qty} من "${existing.name}" (${existing.size})؟`))return;const nextStock=currentStock-qty;setBusy(true);try{const{error}=await sb.from("inventory").update({stock:nextStock}).eq("id",existing.id);if(error){showMsg("فشل خصم الكمية: "+error.message,"err");return}showMsg(`تم خصم ${qty} من ${existing.name} (${existing.size}) — الرصيد الجديد: ${nextStock}`);await loadInventory(true,true)}finally{setBusy(false)}});
+
+saveCfgBtn.addEventListener("click",async()=>{if(busy)return;localStorage.setItem("mh_url",cfgUrl.value.trim());localStorage.setItem("mh_key",cfgKey.value.trim());localStorage.setItem("mh_device",cfgDevice.value.trim()||"جهاز 1");setBusy(true);try{if(await initClient())showMsg("تم حفظ الربط وتحديث الجلسة")}finally{setBusy(false)}});
+document.getElementById("exportSalesCsvBtn")?.addEventListener("click",()=>exportSalesCsv("manual"));
+document.getElementById("closeMonthBtn")?.addEventListener("click",exportAndPurgeMonthSales);
+document.getElementById("saveAutoExportBtn")?.addEventListener("click",()=>{const mode=document.getElementById("autoExportMode").value,hour=Math.min(23,Math.max(0,parseInt(document.getElementById("autoExportHour").value||"23",10)));localStorage.setItem(AUTO_EXPORT_KEY,JSON.stringify({mode,hour}));renderAutoExportUi();showMsg("تم حفظ إعداد التصدير التلقائي")});
+refreshUsersBtn?.addEventListener("click",()=>loadUsers());
+[inCatCustom,inNameCustom,inSizeCustom].forEach(el=>{el.addEventListener("focus",()=>{isEditingCustom=true});el.addEventListener("blur",refreshEditingFlag)});
+inCatSelect.addEventListener("change",()=>{toggleCustomInputs("cat");syncStockInNameOptions()});
+inCatCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInNameOptions()});
+inNameSelect.addEventListener("change",()=>{toggleCustomInputs("name");syncStockInSizeOptions()});
+inNameCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInSizeOptions()});
+inSizeSelect.addEventListener("change",()=>toggleCustomInputs("size"));
+saleCat.addEventListener("change",syncCashierOptions);saleItem.addEventListener("change",syncCashierSizes);saleSizeSel.addEventListener("change",updateCashierAvailability);saleQtyEl.addEventListener("input",updateCashierAvailability);
+document.getElementById("searchInput").addEventListener("input",e=>{searchTerm=e.target.value.trim();renderInventory()});
+catFilterEl.addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
+
+function switchTab(t){
+  if(t==="users"&&!isAdmin())t="cashier";activeTab=t;
+  document.querySelectorAll("#appShell .tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
+  ["cashier","stockin","inventory","sales","users"].forEach(id=>{const el=document.getElementById("tab-"+id);if(el)el.style.display=id===t?"block":"none"});
+  if(t==="sales"){loadSales(true);updateMonthCloseBanner();renderAutoExportUi()}
+  if(t==="inventory")renderInventory();if(t==="cashier")syncCashierOptions();if(t==="stockin"&&!isEditingCustom)syncCategoryLists();if(t==="users")loadUsers();
+}
+document.querySelectorAll("#appShell .tabs button").forEach(btn=>btn.addEventListener("click",()=>switchTab(btn.dataset.tab)));
+
+setInterval(()=>{if(!sb||busy||document.hidden||isEditingCustom||!currentProfile?.is_active)return;if(activeTab==="sales")loadSales(true);else if(activeTab==="users")loadUsers();else loadInventory(true)},25000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb&&!busy&&currentProfile?.is_active){if(activeTab==="sales")loadSales(true);else if(activeTab==="users")loadUsers();else loadInventory(true)}});
+
+loadConfig();renderAutoExportUi();updateMonthCloseBanner();initClient();
+</script>
 </body>
 </html>
