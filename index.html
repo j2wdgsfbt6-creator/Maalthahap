@@ -1,4 +1,185 @@
-<script>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maalthahap POS</title>
+  <style>
+    :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#f3f4f6;--muted:#9ca3af;--accent:#d4af37;--ok:#16a34a;--err:#dc2626;--warn:#f59e0b}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);padding:16px}
+    .wrap{max-width:1040px;margin:0 auto}
+    .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{margin:0;font-size:20px;color:var(--accent)}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+    input,select,button{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#101318;color:var(--text);font-size:14px}
+    button{background:var(--accent);color:#111;font-weight:700;border:none;cursor:pointer}
+    button.btn-sub{background:#374151;color:#f9fafb}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+    .tabs button{background:#222733;color:var(--text);width:auto;padding:8px 14px}
+    .tabs button.active{background:var(--accent);color:#111}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{border-bottom:1px solid var(--line);padding:8px;text-align:right;vertical-align:middle}
+    th{color:var(--muted)}
+    .msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;display:none;word-break:break-word}
+    .msg.ok{display:block;background:rgba(22,163,74,.15);border:1px solid var(--ok)}
+    .msg.err{display:block;background:rgba(220,38,38,.15);border:1px solid var(--err)}
+    .row-actions{display:flex;gap:6px;flex-wrap:wrap}.btn-sm{padding:6px 10px;font-size:12px;width:auto}
+    .btn-del{background:#7f1d1d;color:#fecaca}
+    .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#222733}
+    .pill.ok{color:#4ade80;border:1px solid var(--ok)}.pill.err{color:#f87171;border:1px solid var(--err)}
+    .stock-low{color:#fbbf24;font-weight:700}.stock-out{color:#f87171;font-weight:700}
+    .meta-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+    .stack{display:flex;flex-direction:column;gap:6px}
+    .auth-box{max-width:440px;margin:24px auto}
+    .user-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+    .chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer}
+    .chk input{width:auto;padding:0;margin:0}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <h1>ماء الذهب — POS</h1>
+      <div class="user-chip">
+        <span id="status" style="color:var(--muted);font-size:13px;">جاري الاتصال...</span>
+        <span id="userBadge" class="pill" style="display:none;"></span>
+        <button id="logoutBtn" class="btn-sm btn-sub" type="button" style="display:none;">تسجيل خروج</button>
+      </div>
+    </div>
+    <div id="msg" class="msg"></div>
+
+    <div class="card">
+      <div class="grid">
+        <input id="cfgUrl" placeholder="Supabase Project URL" />
+        <input id="cfgKey" placeholder="Publishable key" />
+        <input id="cfgDevice" placeholder="اسم الجهاز" value="جهاز 1" />
+        <button id="saveCfgBtn" type="button">حفظ الربط وتحديث</button>
+      </div>
+    </div>
+
+    <div id="authCard" class="card auth-box">
+      <div class="tabs" style="justify-content:center;">
+        <button id="authTabLogin" class="active" type="button">تسجيل دخول</button>
+        <button id="authTabSignup" type="button">إنشاء حساب</button>
+      </div>
+      <div class="stack" style="gap:10px;">
+        <input id="authFullName" placeholder="الاسم الكامل (يظهر في المبيعات)" style="display:none;" />
+        <input id="authEmail" type="email" placeholder="البريد الإلكتروني" autocomplete="email" />
+        <input id="authPassword" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+        <button id="authSubmitBtn" type="button">دخول</button>
+      </div>
+    </div>
+        <div id="appShell" class="card" style="display:none;">
+      <div class="tabs">
+        <button class="active" data-tab="cashier" type="button">كاشير / بيع</button>
+        <button data-tab="stockin" type="button">الوارد / تعديل كمية</button>
+        <button data-tab="inventory" type="button">المخزون</button>
+        <button data-tab="sales" type="button">سجل المبيعات</button>
+        <button id="usersTabBtn" data-tab="users" type="button" style="display:none;">إدارة المستخدمين</button>
+      </div>
+
+      <div id="tab-cashier">
+        <div class="grid" style="margin-bottom:12px;">
+          <select id="saleCat"><option value="">كل الأقسام</option></select>
+          <select id="saleItem"></select>
+          <select id="saleSize"></select>
+          <input id="saleQty" type="number" min="1" value="1" placeholder="الكمية" />
+          <div id="adminDateBox" class="stack" style="display:none;">
+            <input id="saleDateInput" type="datetime-local" title="التاريخ والوقت (اختياري - يترك للتلقائي)" />
+          </div>
+          <button id="saleSubmitBtn" type="button">تأكيد البيع</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;">
+          <span>الرصيد المتاح: <strong id="saleStock">0</strong></span>
+          <span id="saleAvail" class="pill">غير متاح</span>
+        </div>
+      </div>
+
+      <div id="tab-stockin" style="display:none;">
+        <div class="grid" style="margin-bottom:12px;">
+          <div class="stack">
+            <select id="inCatSelect"></select>
+            <input id="inCatCustom" placeholder="اكتب فئة / نوع جديد..." style="display:none;" />
+          </div>
+          <div class="stack">
+            <select id="inNameSelect"></select>
+            <input id="inNameCustom" placeholder="اكتب اسم الصنف أو الكود الجديد..." style="display:none;" />
+          </div>
+          <div class="stack">
+            <select id="inSizeSelect"></select>
+            <input id="inSizeCustom" placeholder="اكتب حجم جديد (مثلاً 200ml)..." style="display:none;" />
+          </div>
+          <input id="inQty" type="number" min="1" value="1" placeholder="الكمية" />
+          <input id="inPrice" type="number" min="0" step="0.01" placeholder="السعر (اختياري)" />
+          <button id="stockInBtn" type="button">إضافة وارد (+)</button>
+          <button id="stockOutBtn" class="btn-sub" type="button">خصم كمية (-)</button>
+        </div>
+        <div style="color:var(--muted);font-size:12px;">استخدم <strong>إضافة وارد (+)</strong> لتوريد كمية أو إضافة صنف/نوع جديد، و<strong>خصم كمية (-)</strong> لإنقاص كمية محددة من صنف موجود بدون تسجيل بيعة.</div>
+      </div>
+
+      <div id="tab-inventory" style="display:none;">
+        <div class="grid" style="margin-bottom:12px;">
+          <input id="searchInput" placeholder="بحث..." />
+          <select id="catFilter"><option value="">كل الأقسام</option></select>
+        </div>
+        <div style="overflow:auto;">
+          <table>
+            <thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>إجراءات</th></tr></thead>
+            <tbody id="invBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-sales" style="display:none;">
+        <div id="monthCloseBanner" class="msg" style="display:none;margin-bottom:10px;">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+            <span id="monthCloseText">حان موعد تقفيل مبيعات الشهر.</span>
+            <button id="closeMonthBtn" class="btn-sm" type="button">تصدير CSV ومسح مبيعات الشهر</button>
+          </div>
+        </div>
+        <div class="meta-row">
+          <span>آخر 50 عملية بيع — إجمالي القطع المعروضة: <strong id="salesTotalQty" style="color:var(--text);">0</strong></span>
+          <div class="row-actions">
+            <button id="exportSalesCsvBtn" class="btn-sm btn-sub" type="button">تصدير CSV</button>
+          </div>
+        </div>
+        <div class="grid" style="margin-bottom:10px;">
+          <select id="autoExportMode">
+            <option value="off">تصدير تلقائي: متوقف</option>
+            <option value="monthly_end">آخر يوم في الشهر (تلقائي عند الفتح)</option>
+            <option value="daily_at">يومياً في ساعة محددة (عند الفتح)</option>
+          </select>
+          <input id="autoExportHour" type="number" min="0" max="23" value="23" placeholder="الساعة (0-23)" />
+          <button id="saveAutoExportBtn" class="btn-sub" type="button">حفظ جدول التصدير</button>
+        </div>
+        <div class="meta-row"><span id="lastExportInfo">آخر تصدير تلقائي: لا يوجد</span></div>
+        <div style="overflow:auto;">
+          <table>
+            <thead><tr><th>التاريخ</th><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الكمية</th><th>البائع</th><th>الجهاز</th><th>إجراءات</th></tr></thead>
+            <tbody id="salesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-users" style="display:none;">
+        <div class="meta-row">
+          <span>إدارة حسابات الموظفين والصلاحيات (Super Admin فقط)</span>
+          <button id="refreshUsersBtn" class="btn-sm btn-sub" type="button">تحديث القائمة</button>
+        </div>
+        <div style="overflow:auto;">
+          <table>
+            <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>حذف</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
 const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
 const BASE_CATS=["الجاهز","الأورجينال"],BASE_SIZES=["50ml","100ml","75ml","spray","mist","Box(75+100)","Box(75+15)"],NEW_OPT="__NEW__";
 const AUTO_EXPORT_KEY="mh_auto_export_cfg",LAST_EXPORT_KEY="mh_last_export_stamp",MONTH_CLOSE_DISMISS_KEY="mh_month_close_done";
@@ -123,8 +304,7 @@ logoutBtn.addEventListener("click",async()=>{
   if(!sb||busy)return;setBusy(true);
   try{await sb.auth.signOut();sessionUser=null;currentProfile=null;invSig="";salesSig="";renderAuthState();statusEl.textContent="غير مسجل";showMsg("تم تسجيل الخروج")}finally{setBusy(false)}
 });
-
-function csvEscape(v){const s=String(v??"");return`"${s.replace(/"/g,'""')}"`}
+    function csvEscape(v){const s=String(v??"");return`"${s.replace(/"/g,'""')}"`}
 function downloadCsv(filename,headers,rows){
   const lines=[headers.map(csvEscape).join(","),...rows.map(r=>r.map(csvEscape).join(","))];
   const blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8;"});
@@ -178,7 +358,8 @@ async function exportAndPurgeMonthSales(){
     updateMonthCloseBanner();showMsg(`تم تصدير ومسح ${rows.length} عملية بيع`);await loadSales(true,true);
   }finally{setBusy(false)}
 }
-  function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
+
+function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
 function getStockInCategory(){return inCatSelect.value===NEW_OPT?inCatCustom.value.trim():inCatSelect.value.trim()}
 function getStockInName(){return inNameSelect.value===NEW_OPT?inNameCustom.value.trim():inNameSelect.value.trim()}
 function getStockInSize(){return inSizeSelect.value===NEW_OPT?inSizeCustom.value.trim():inSizeSelect.value.trim()}
@@ -253,7 +434,7 @@ async function loadUsers(){
     </tr>`;
   }).join("");
 }
-  window.updateUserRole=async(id,role)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({role}).eq("id",id);if(error){showMsg("فشل تغيير الدور: "+error.message,"err");return}showMsg("تم تحديث الدور");await loadUsers()}finally{setBusy(false)}};
+    window.updateUserRole=async(id,role)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({role}).eq("id",id);if(error){showMsg("فشل تغيير الدور: "+error.message,"err");return}showMsg("تم تحديث الدور");await loadUsers()}finally{setBusy(false)}};
 window.updateUserDelete=async(id,can_delete)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({can_delete}).eq("id",id);if(error){showMsg("فشل تحديث صلاحية الحذف: "+error.message,"err");return}showMsg("تم تحديث صلاحية الحذف");await loadUsers()}finally{setBusy(false)}};
 window.toggleUserActive=async(id,is_active)=>{if(!sb||!isSuperAdmin()||busy)return;setBusy(true);try{const{error}=await sb.from("profiles").update({is_active}).eq("id",id);if(error){showMsg("فشل تحديث الحالة: "+error.message,"err");return}showMsg(is_active?"تم تفعيل الحساب":"تم إيقاف الحساب مؤقتاً");await loadUsers()}finally{setBusy(false)}};
 window.deleteUserProfile=async(id,email)=>{if(!sb||!isSuperAdmin()||busy)return;if(!confirm(`حذف ملف "${email}" من profiles؟`))return;setBusy(true);try{const{error}=await sb.from("profiles").delete().eq("id",id);if(error){showMsg("فشل حذف الحساب: "+error.message,"err");return}showMsg("تم حذف الحساب من profiles");await loadUsers()}finally{setBusy(false)}};
@@ -306,4 +487,29 @@ document.getElementById("exportSalesCsvBtn")?.addEventListener("click",()=>expor
 document.getElementById("closeMonthBtn")?.addEventListener("click",exportAndPurgeMonthSales);
 document.getElementById("saveAutoExportBtn")?.addEventListener("click",()=>{const mode=document.getElementById("autoExportMode").value,hour=Math.min(23,Math.max(0,parseInt(document.getElementById("autoExportHour").value||"23",10)));localStorage.setItem(AUTO_EXPORT_KEY,JSON.stringify({mode,hour}));renderAutoExportUi();showMsg("تم حفظ إعداد التصدير التلقائي")});
 refreshUsersBtn?.addEventListener("click",()=>loadUsers());
-[inCatCustom,inNameCustom,inSizeCustom].forEach(el=>{el.addEventListener("focus
+[inCatCustom,inNameCustom,inSizeCustom].forEach(el=>{el.addEventListener("focus",()=>{isEditingCustom=true});el.addEventListener("blur",refreshEditingFlag)});
+inCatSelect.addEventListener("change",()=>{toggleCustomInputs("cat");syncStockInNameOptions()});
+inCatCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInNameOptions()});
+inNameSelect.addEventListener("change",()=>{toggleCustomInputs("name");syncStockInSizeOptions()});
+inNameCustom.addEventListener("input",()=>{refreshEditingFlag();syncStockInSizeOptions()});
+inSizeSelect.addEventListener("change",()=>toggleCustomInputs("size"));
+saleCat.addEventListener("change",syncCashierOptions);saleItem.addEventListener("change",syncCashierSizes);saleSizeSel.addEventListener("change",updateCashierAvailability);saleQtyEl.addEventListener("input",updateCashierAvailability);
+document.getElementById("searchInput").addEventListener("input",e=>{searchTerm=e.target.value.trim();renderInventory()});
+catFilterEl.addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
+
+function switchTab(t){
+  if(t==="users"&&!isSuperAdmin())t="cashier";activeTab=t;
+  document.querySelectorAll("#appShell .tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
+  ["cashier","stockin","inventory","sales","users"].forEach(id=>{const el=document.getElementById("tab-"+id);if(el)el.style.display=id===t?"block":"none"});
+  if(t==="sales"){loadSales(true);updateMonthCloseBanner();renderAutoExportUi()}
+  if(t==="inventory")renderInventory();if(t==="cashier")syncCashierOptions();if(t==="stockin"&&!isEditingCustom)syncCategoryLists();if(t==="users"&&isSuperAdmin())loadUsers();
+}
+document.querySelectorAll("#appShell .tabs button").forEach(btn=>btn.addEventListener("click",()=>switchTab(btn.dataset.tab)));
+
+setInterval(()=>{if(!sb||busy||document.hidden||isEditingCustom||!currentProfile?.is_active)return;if(activeTab==="sales")loadSales(true);else if(activeTab==="users"&&isSuperAdmin())loadUsers();else loadInventory(true)},25000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb&&!busy&&currentProfile?.is_active){if(activeTab==="sales")loadSales(true);else if(activeTab==="users"&&isSuperAdmin())loadUsers();else loadInventory(true)}});
+
+loadConfig();renderAutoExportUi();updateMonthCloseBanner();initClient();
+</script>
+</body>
+</html>
