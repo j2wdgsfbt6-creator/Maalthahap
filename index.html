@@ -52,7 +52,7 @@
       </div>
       <div id="tab-cashier">
         <div class="grid" style="margin-bottom:12px;">
-          <select id="saleCat"><option value="">كل الأقسام</option><option value="الجاهز">الجاهز</option><option value="الأورجينال">الأورجينال</option></select>
+          <select id="saleCat"><option value="">كل الأقسام</option></select>
           <select id="saleItem"></select>
           <select id="saleSize"></select>
           <input id="saleQty" type="number" min="1" value="1" placeholder="الكمية" />
@@ -65,7 +65,8 @@
       </div>
       <div id="tab-stockin" style="display:none;">
         <div class="grid" style="margin-bottom:12px;">
-          <select id="inCat"><option value="الجاهز">الجاهز</option><option value="الأورجينال">الأورجينال</option></select>
+          <input id="inCat" list="catOpts" placeholder="القسم أو النوع (اختر أو اكتب جديد)" />
+          <datalist id="catOpts"></datalist>
           <input id="inName" list="itemNamesList" placeholder="الصنف أو الكود (مثال: N121 أو Alexandrette)" />
           <datalist id="itemNamesList"></datalist>
           <input id="inSize" list="sizeOpts" placeholder="الحجم (50ml, 100ml, 75ml, spray, mist)" />
@@ -74,10 +75,10 @@
           <input id="inPrice" type="number" min="0" step="0.01" placeholder="السعر (اختياري)" />
           <button id="stockInBtn" type="button">إضافة / توريد للمخزون</button>
         </div>
-        <div style="color:var(--muted);font-size:12px;">لو الصنف والحجم موجودين هيجمع الكمية على الرصيد الحالي؛ ولو جديد هينشئ سطر جديد في جدول inventory.</div>
+        <div style="color:var(--muted);font-size:12px;">اختار من الأنواع الموجودة أو اكتب نوع جديد؛ لو الصنف والنوع والحجم موجودين هيجمع الكمية، ولو جديد هينضاف فوراً للمخزون والقوائم.</div>
       </div>
       <div id="tab-inventory" style="display:none;">
-        <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option><option value="الجاهز">الجاهز</option><option value="الأورجينال">الأورجينال</option></select></div>
+        <div class="grid" style="margin-bottom:12px;"><input id="searchInput" placeholder="بحث..." /><select id="catFilter"><option value="">كل الأقسام</option></select></div>
         <div style="overflow:auto;"><table><thead><tr><th>الصنف</th><th>القسم</th><th>الحجم</th><th>الرصيد</th><th>بيع</th></tr></thead><tbody id="invBody"></tbody></table></div>
       </div>
       <div id="tab-sales" style="display:none;">
@@ -89,8 +90,9 @@
 </body>
 <script>
 const DEFAULT_URL="https://sjlvtesbtjdrrvnoesyw.supabase.co",DEFAULT_KEY="sb_publishable_ZdA6gXiu2okIw6wsQU-gPw_nEEYJEy_";
+const BASE_CATS=["الجاهز","الأورجينال"];
 const cfgUrl=document.getElementById("cfgUrl"),cfgKey=document.getElementById("cfgKey"),cfgDevice=document.getElementById("cfgDevice"),statusEl=document.getElementById("status"),msgEl=document.getElementById("msg");
-const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),saveCfgBtn=document.getElementById("saveCfgBtn");
+const saleCat=document.getElementById("saleCat"),saleItem=document.getElementById("saleItem"),saleQtyEl=document.getElementById("saleQty"),saleSizeSel=document.getElementById("saleSize"),saleStockEl=document.getElementById("saleStock"),saleAvailEl=document.getElementById("saleAvail"),saleSubmitBtn=document.getElementById("saleSubmitBtn"),stockInBtn=document.getElementById("stockInBtn"),saveCfgBtn=document.getElementById("saveCfgBtn"),inCatEl=document.getElementById("inCat"),catFilterEl=document.getElementById("catFilter");
 let sb=null,inventoryRows=[],currentCat="",searchTerm="",busy=false;
 const showMsg=(t,type="ok")=>{msgEl.textContent=t;msgEl.className="msg "+type};
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.async=true;s.onload=()=>res(true);s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
@@ -98,7 +100,20 @@ async function ensureSdk(){if(window.supabase?.createClient)return true;for(cons
 function loadConfig(){cfgUrl.value=localStorage.getItem("mh_url")||DEFAULT_URL;cfgKey.value=localStorage.getItem("mh_key")||DEFAULT_KEY;cfgDevice.value=localStorage.getItem("mh_device")||"جهاز 1"}
 async function initClient(){const url=cfgUrl.value.trim(),key=cfgKey.value.trim();if(!url||!key){statusEl.textContent="أدخل رابط ومفتاح Supabase";return false}if(!await ensureSdk()){statusEl.textContent="فشل تحميل مكتبة الاتصال";showMsg("تعذر تحميل مكتبة Supabase. جرّب Wi-Fi أو اقفل VPN.","err");return false}sb=window.supabase.createClient(url,key);statusEl.textContent="متصل";return true}
 function setBusy(state){busy=state;stockInBtn.disabled=state;saveCfgBtn.disabled=state;if(state)saleSubmitBtn.disabled=true;else updateCashierAvailability();document.querySelectorAll(".btn-del, .btn-sm").forEach(b=>{if(state)b.disabled=true})}
-async function loadInventory(){if(!sb)return;const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");if(error){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err");return}inventoryRows=data||[];renderInventory();syncCashierOptions()}
+function getAllCategories(){return[...new Set([...BASE_CATS,...inventoryRows.map(r=>(r.category||"").trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ar"))}
+function syncCategoryLists(){
+  const cats=getAllCategories();
+  document.getElementById("catOpts").innerHTML=cats.map(c=>`<option value="${c}">`).join("");
+  if(!inCatEl.value)inCatEl.value=cats[0]||"الجاهز";
+  const prevSaleCat=saleCat.value;
+  saleCat.innerHTML=`<option value="">كل الأقسام</option>`+cats.map(c=>`<option value="${c}">${c}</option>`).join("");
+  if(cats.includes(prevSaleCat))saleCat.value=prevSaleCat;
+  const prevFilter=catFilterEl.value;
+  catFilterEl.innerHTML=`<option value="">كل الأقسام</option>`+cats.map(c=>`<option value="${c}">${c}</option>`).join("");
+  if(cats.includes(prevFilter))catFilterEl.value=prevFilter;
+  else{currentCat="";catFilterEl.value=""}
+}
+async function loadInventory(){if(!sb)return;const{data,error}=await sb.from("inventory").select("id,name,category,size,price,stock").order("category").order("name");if(error){statusEl.textContent="خطأ في البيانات";showMsg("خطأ المخزون: "+error.message,"err");return}inventoryRows=data||[];syncCategoryLists();renderInventory();syncCashierOptions()}
 function stockClass(s){const n=Number(s||0);return n<=0?"stock-out":n<2?"stock-low":""}
 function renderInventory(){const q=searchTerm.toLowerCase();const rows=inventoryRows.filter(r=>(!currentCat||r.category===currentCat)&&(!q||(r.name||"").toLowerCase().includes(q)||(r.id||"").toLowerCase().includes(q)||(r.size||"").toLowerCase().includes(q)));document.getElementById("invBody").innerHTML=rows.map(r=>`<tr><td>${r.name}</td><td>${r.category}</td><td>${r.size}</td><td class="${stockClass(r.stock)}"><strong>${r.stock}</strong></td><td><div class="row-actions"><button class="btn-sm" type="button" ${busy||r.stock<=0?"disabled":""} onclick="sellItem('${r.id}',1)">-1</button></div></td></tr>`).join("")}
 function syncCashierOptions(){
@@ -162,12 +177,12 @@ saleSubmitBtn.addEventListener("click",async()=>{
 });
 stockInBtn.addEventListener("click",async()=>{
   if(!sb||busy)return;
-  const category=document.getElementById("inCat").value,name=document.getElementById("inName").value.trim(),size=document.getElementById("inSize").value.trim(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
-  if(!name||!size||!qty){showMsg("اكتب الصنف والحجم والكمية","err");return}
+  const category=inCatEl.value.trim(),name=document.getElementById("inName").value.trim(),size=document.getElementById("inSize").value.trim(),qty=Math.max(1,parseInt(document.getElementById("inQty").value||"0",10)),priceVal=document.getElementById("inPrice").value.trim();
+  if(!category||!name||!size||!qty){showMsg("اكتب النوع والصنف والحجم والكمية","err");return}
   if(qty>=50&&!confirm(`تأكيد توريد كمية كبيرة (${qty}) من ${name} (${size})؟`))return;
   setBusy(true);
   try{
-    const existing=inventoryRows.find(r=>r.category===category&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
+    const existing=inventoryRows.find(r=>(r.category||"").toLowerCase()===category.toLowerCase()&&(r.name||"").toLowerCase()===name.toLowerCase()&&(r.size||"").toLowerCase()===size.toLowerCase());
     if(existing){
       const patch={stock:Number(existing.stock||0)+qty};
       if(priceVal!=="")patch.price=Number(priceVal);
@@ -179,7 +194,7 @@ stockInBtn.addEventListener("click",async()=>{
       if(priceVal!=="")payload.price=Number(priceVal);
       const{error}=await sb.from("inventory").insert(payload);
       if(error){showMsg("فشل إضافة الصنف: "+error.message,"err");return}
-      showMsg(`تم إضافة صنف جديد: ${name} (${size}) برصيد ${qty}`);
+      showMsg(`تم إضافة صنف جديد: ${name} (${size}) في قسم "${category}" برصيد ${qty}`);
     }
     document.getElementById("inName").value="";
     document.getElementById("inSize").value="";
@@ -199,7 +214,7 @@ saleItem.addEventListener("change",syncCashierSizes);
 saleSizeSel.addEventListener("change",updateCashierAvailability);
 saleQtyEl.addEventListener("input",updateCashierAvailability);
 document.getElementById("searchInput").addEventListener("input",e=>{searchTerm=e.target.value.trim();renderInventory()});
-document.getElementById("catFilter").addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
+catFilterEl.addEventListener("change",e=>{currentCat=e.target.value;renderInventory()});
 document.querySelectorAll(".tabs button").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));btn.classList.add("active");const t=btn.dataset.tab;["cashier","stockin","inventory","sales"].forEach(id=>{document.getElementById("tab-"+id).style.display=id===t?"block":"none"});if(t==="sales")loadSales();if(t==="cashier")updateCashierAvailability()}));
 loadConfig();(async()=>{if(await initClient())await Promise.all([loadInventory(),loadSales()])})();
 </script>
